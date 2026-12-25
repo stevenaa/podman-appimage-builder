@@ -3,8 +3,8 @@ STD := -std=c++20
 WARN := -Wall -Wextra -Wpedantic
 INCLUDES := -Iinclude -Ithird_party/imgui -Ithird_party/imgui/backends
 
-PKG_CFLAGS := $(shell pkg-config --cflags glfw3 gl 2>/dev/null)
-PKG_LIBS := $(shell pkg-config --libs glfw3 gl 2>/dev/null) -ldl -lpthread
+PKG_CFLAGS := $(shell pkg-config --cflags glfw3 gl libpng 2>/dev/null)
+PKG_LIBS := $(shell pkg-config --libs glfw3 gl libpng 2>/dev/null) -ldl -lpthread
 
 RELEASE_FLAGS := -O2 -DNDEBUG
 DEBUG_FLAGS := -O0 -g3 -DDEBUG

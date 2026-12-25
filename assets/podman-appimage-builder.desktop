@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Podman AppImage Builder
+Comment=Build standalone AppImages inside persistent Podman containers
+Exec=/home/steven/Tools/podman-appimage-builder/build/bin/podman-appimage-builder
+Icon=/home/steven/Tools/podman-appimage-builder/assets/icon.png
+Terminal=false
+Type=Application
+Categories=Development;Utility;
+StartupWMClass=podman-appimage-builder

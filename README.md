@@ -28,13 +28,20 @@ A C++20 / Dear ImGui desktop tool for managing Git repositories and building sta
 - `g++` (C++20)
 - `make`
 - `pkg-config`
-- `glfw3` and OpenGL (`gl`) dev headers
+- `glfw3`, OpenGL (`gl`), and `libpng` dev headers
 - `nlohmann-json` header (`<nlohmann/json.hpp>`)
 - `git`
 - `podman`
 - Dear ImGui v1.91.8 (vendored in `third_party/imgui`)
 
 ## Build & Run
+
+Clone with submodules (Dear ImGui is vendored as a submodule at `third_party/imgui`):
+
+```bash
+git clone --recursive https://github.com/stevenaa/podman-appimage-builder.git
+cd podman-appimage-builder
+```
 
 ```bash
 make          # Build release binary -> build/bin/podman-appimage-builder
@@ -49,6 +56,13 @@ Launch the GUI:
 ./build/bin/podman-appimage-builder
 ```
 
+On **X11 / XWayland**, the window icon is loaded directly from `assets/icon.png`. On **Wayland**, install the desktop entry so the compositor picks up the icon via `app_id` (`podman-appimage-builder`):
+
+```bash
+cp assets/podman-appimage-builder.desktop ~/.local/share/applications/
+update-desktop-database ~/.local/share/applications
+```
+
 ## Project Layout
 
 ```text
@@ -56,13 +70,15 @@ include/podman_appimage_builder/  # Public C++ headers (namespace podman_appimag
 src/                              # Application and backend implementation
 tests/test_core.cpp               # Core unit tests
 assets/containers/                # Containerfiles and build scripts
+assets/icon.png                   # Application icon (512x512 transparent RGBA PNG)
+assets/podman-appimage-builder.desktop  # Linux / Wayland desktop entry
 third_party/imgui/                # Vendored Dear ImGui v1.91.8
 build/                            # Generated objects and binaries (gitignored)
 ```
 
 ## Runtime Data Layout
 
-By default, state is stored under `$XDG_DATA_HOME/packagetool` (or `~/.local/share/packagetool`) — the `packagetool` directory name and `packagetool-<id>` / `localhost/packagetool-<id>:latest` container prefixes are retained for compatibility with existing local data and containers:
+By default, state is stored under `$XDG_DATA_HOME/podman-appimage-builder` (or `~/.local/share/podman-appimage-builder`). The `packagetool-<id>` / `localhost/packagetool-<id>:latest` container prefixes are retained for compatibility with existing containers:
 
 - `repos.json` — Configured repositories, timestamps, theme/font settings, and last build artifacts
 - `repos/<id>/` — Cloned git repositories
@@ -72,7 +88,7 @@ By default, state is stored under `$XDG_DATA_HOME/packagetool` (or `~/.local/sha
 
 ## FreeCAD Container Notes
 
-The first FreeCAD build builds the `localhost/packagetool-freecad:latest` Podman image from `assets/containers/freecad.Containerfile` (`debian:trixie-slim` with Qt6, PySide6, Shiboken6, Python 3.13, OpenCASCADE, Coin, VTK9, Boost, HarfBuzz, `python3-lark`, `linuxdeploy`, and `appimagetool`). Then `assets/containers/freecad-build.sh` initializes git submodules, configures CMake with Ninja and `ccache` (with tests disabled), compiles FreeCAD, and packages an `.AppImage` into `~/.local/share/packagetool/appimages/`. Subsequent builds reuse the image, container, and CMake/`ccache` build directory.
+The first FreeCAD build builds the `localhost/packagetool-freecad:latest` Podman image from `assets/containers/freecad.Containerfile` (`debian:trixie-slim` with `C.UTF-8` locale, Qt6, `qt6-wayland`, PySide6, Shiboken6, Python 3.13, OpenCASCADE, Coin, VTK9, Boost, HarfBuzz, `python3-lark`, `linuxdeploy`, and `appimagetool`). Then `assets/containers/freecad-build.sh` initializes git submodules, configures CMake with Ninja and `ccache` (with tests disabled), compiles FreeCAD, installs into `AppDir`, bundles Qt6 runtime plugins with a `qt.conf` and custom `AppRun` (falling back to `xcb` if the Wayland plugin is absent), runs `linuxdeploy` with multiarch `LD_LIBRARY_PATH` and `--deploy-deps-only`, and packages an `.AppImage` into `~/.local/share/podman-appimage-builder/appimages/`. Subsequent builds reuse the image, container, and CMake/`ccache` build directory.
 
 ## License
 

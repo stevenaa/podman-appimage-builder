@@ -13,6 +13,8 @@ APPDIR="${BUILD_DIR}/AppDir"
 JOBS="$(nproc)"
 
 export APPIMAGE_EXTRACT_AND_RUN=1
+export LANG=C.UTF-8
+export LC_ALL=C.UTF-8
 export CCACHE_DIR="${BUILD_DIR}/ccache"
 mkdir -p "${BUILD_DIR}/cmake" "${CCACHE_DIR}" "${OUT_DIR}"
 
@@ -62,12 +64,78 @@ if [[ -n "${ICON_FILE}" && -f "${ICON_FILE}" ]]; then
     cp -f "${ICON_FILE}" "${APPDIR}/freecad.svg"
 fi
 
+echo "[FreeCAD] Bundling Qt6 plugins..."
+MULTIARCH="$(gcc -dumpmachine 2>/dev/null || echo x86_64-linux-gnu)"
+QT6_PLUGINS_SRC="/usr/lib/${MULTIARCH}/qt6/plugins"
+if [[ -d "${QT6_PLUGINS_SRC}" ]]; then
+    mkdir -p "${APPDIR}/usr/plugins"
+    for pdir in \
+        platforms \
+        xcbglintegrations \
+        egldeviceintegrations \
+        imageformats \
+        iconengines \
+        platforminputcontexts \
+        platformthemes \
+        styles \
+        printsupport \
+        sqldrivers \
+        tls \
+        networkinformation \
+        position \
+        generic \
+        wayland-shell-integration \
+        wayland-graphics-integration-client \
+        wayland-decoration-client; do
+        if [[ -d "${QT6_PLUGINS_SRC}/${pdir}" ]]; then
+            cp -a "${QT6_PLUGINS_SRC}/${pdir}" "${APPDIR}/usr/plugins/"
+        fi
+    done
+fi
+
+cat > "${APPDIR}/usr/bin/qt.conf" <<'EOF'
+[Paths]
+Prefix = ..
+Plugins = plugins
+Libraries = lib
+EOF
+
+APPRUN_SCRIPT="${BUILD_DIR}/AppRun"
+cat > "${APPRUN_SCRIPT}" <<'EOF'
+#!/usr/bin/env bash
+HERE="$(dirname "$(readlink -f "${0}")")"
+export LD_LIBRARY_PATH="${HERE}/usr/lib:${HERE}/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+export QT_PLUGIN_PATH="${HERE}/usr/plugins"
+export QML2_IMPORT_PATH="${HERE}/usr/qml"
+if [[ -z "${QT_QPA_PLATFORM:-}" ]]; then
+    if [[ ! -f "${HERE}/usr/plugins/platforms/libqwayland-generic.so" && ! -f "${HERE}/usr/plugins/platforms/libqwayland-egl.so" ]]; then
+        export QT_QPA_PLATFORM=xcb
+    fi
+fi
+exec "${HERE}/usr/bin/FreeCAD" "$@"
+EOF
+chmod +x "${APPRUN_SCRIPT}"
+
 echo "[FreeCAD] Running linuxdeploy..."
+MULTIARCH_LIB_DIR="${APPDIR}/usr/lib/${MULTIARCH}"
+if [[ -d "${MULTIARCH_LIB_DIR}" ]]; then
+    export LD_LIBRARY_PATH="${MULTIARCH_LIB_DIR}:${APPDIR}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+else
+    export LD_LIBRARY_PATH="${APPDIR}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+fi
+
+DEPLOY_DEPS_ARGS=()
+if [[ -d "${APPDIR}/usr/plugins" ]]; then
+    DEPLOY_DEPS_ARGS+=(--deploy-deps-only "${APPDIR}/usr/plugins")
+fi
+
 linuxdeploy \
     --appdir "${APPDIR}" \
     --executable "${APPDIR}/usr/bin/FreeCAD" \
     --desktop-file "${DESKTOP_FILE}" \
-    ${ICON_FILE:+--icon-file "${APPDIR}/freecad.svg"}
+    --custom-apprun "${APPRUN_SCRIPT}" \
+    ${ICON_FILE:+--icon-file "${APPDIR}/freecad.svg"} \
+    "${DEPLOY_DEPS_ARGS[@]}"
 
 GIT_REV="$(git -C "${SRC_DIR}" rev-parse --short HEAD 2>/dev/null || echo 'local')"
 DATE_TAG="$(date -u +%Y%m%d)"

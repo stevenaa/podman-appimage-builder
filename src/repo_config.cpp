@@ -95,11 +95,11 @@ std::string format_duration_seconds(long long total_seconds) {
 std::string default_workspace_dir() {
     const char* xdg = std::getenv("XDG_DATA_HOME");
     if (xdg && *xdg != '\0') {
-        return (fs::path(xdg) / "packagetool").string();
+        return (fs::path(xdg) / "podman-appimage-builder").string();
     }
     const char* home = std::getenv("HOME");
     if (home && *home != '\0') {
-        return (fs::path(home) / ".local" / "share" / "packagetool").string();
+        return (fs::path(home) / ".local" / "share" / "podman-appimage-builder").string();
     }
     return (fs::current_path() / "data").string();
 }

@@ -4,6 +4,8 @@ FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV APPIMAGE_EXTRACT_AND_RUN=1
+ENV LANG=C.UTF-8
+ENV LC_ALL=C.UTF-8
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -77,6 +79,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     qt6-svg-dev \
     qt6-tools-dev \
     qt6-tools-dev-tools \
+    qt6-wayland \
     qt6-webengine-dev \
     shiboken6 \
     swig \

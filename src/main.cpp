@@ -6,8 +6,10 @@
 #include "backends/imgui_impl_opengl3.h"
 
 #include <GLFW/glfw3.h>
+#include <png.h>
 
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -39,6 +41,28 @@ static void glfw_error_callback(int error, const char* description) {
     std::fprintf(stderr, "GLFW Error %d: %s\n", error, description);
 }
 
+static bool load_png_rgba(const fs::path& path, int& width, int& height, std::vector<unsigned char>& pixels) {
+    if (!fs::exists(path)) {
+        return false;
+    }
+    png_image image;
+    std::memset(&image, 0, sizeof(image));
+    image.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_file(&image, path.c_str())) {
+        return false;
+    }
+    image.format = PNG_FORMAT_RGBA;
+    pixels.resize(PNG_IMAGE_SIZE(image));
+    if (!png_image_finish_read(&image, nullptr, pixels.data(), 0, nullptr)) {
+        png_image_free(&image);
+        return false;
+    }
+    width = static_cast<int>(image.width);
+    height = static_cast<int>(image.height);
+    png_image_free(&image);
+    return true;
+}
+
 static std::string find_assets_dir(const char* argv0) {
     std::vector<fs::path> candidates = {
         fs::current_path() / "assets",
@@ -67,6 +91,12 @@ int main(int argc, char** argv) {
     const char* glsl_version = "#version 130";
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+#ifdef GLFW_WAYLAND_APP_ID
+    glfwWindowHintString(GLFW_WAYLAND_APP_ID, "podman-appimage-builder");
+#endif
+#ifdef GLFW_X11_CLASS_NAME
+    glfwWindowHintString(GLFW_X11_CLASS_NAME, "podman-appimage-builder");
+#endif
 
     GLFWwindow* window = glfwCreateWindow(1280, 780, "Podman AppImage Builder", nullptr, nullptr);
     if (!window) {
@@ -84,6 +114,20 @@ int main(int argc, char** argv) {
     io.IniFilename = nullptr;
 
     std::string assets_dir = find_assets_dir(argv[0]);
+#ifdef GLFW_PLATFORM_WAYLAND
+    if (glfwGetPlatform() != GLFW_PLATFORM_WAYLAND)
+#endif
+    {
+        int icon_w = 0, icon_h = 0;
+        std::vector<unsigned char> icon_pixels;
+        if (load_png_rgba(fs::path(assets_dir) / "icon.png", icon_w, icon_h, icon_pixels)) {
+            GLFWimage icon{};
+            icon.width = icon_w;
+            icon.height = icon_h;
+            icon.pixels = icon_pixels.data();
+            glfwSetWindowIcon(window, 1, &icon);
+        }
+    }
     podman_appimage_builder::BuildManager manager(assets_dir);
     podman_appimage_builder::AppUI ui(manager);
     ui.apply_theme();
