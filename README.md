@@ -7,7 +7,7 @@ A C++20 / Dear ImGui desktop tool for managing Git repositories and building sta
 ## Features
 
 - **Repository list** with auto-adjusting column widths, expanding/wrapping **Actions** column (`Update`, `Build AppImage`, `Rebuild Image + Build`, `Remove Repository`, `View Build Log`, `Edit`), live status, **last built**, and **last updated** timestamps
-- **Persistent Podman containers** (`packagetool-<id>`) reused across builds with `ccache` and SELinux-safe `:Z` bind mounts; all running containers are stopped automatically on exit
+- **Persistent Podman containers** (`packagetool-<id>`) reused across builds with `ccache` and SELinux-safe `:Z` bind mounts; containers are stopped automatically when a build succeeds and on exit
 - **Running Containers (N) tab** with live running count, `Show stopped (-a)` enabled by default, and per-container `Logs`, `Start` / `Stop`, `Delete`, and `Terminal` actions
 - **Add / Edit / Remove repositories** with resizable modal, wrapped multiline inputs, custom Containerfile, image tag, build script, or inline custom command
 - **Resizable layout splitters** between the repository table, details pane, and build output window
@@ -88,7 +88,9 @@ By default, state is stored under `$XDG_DATA_HOME/podman-appimage-builder` (or `
 
 ## FreeCAD Container Notes
 
-The first FreeCAD build builds the `localhost/packagetool-freecad:latest` Podman image from `assets/containers/freecad.Containerfile` (`debian:trixie-slim` with `C.UTF-8` locale, Qt6, `qt6-wayland`, PySide6, Shiboken6, Python 3.13, OpenCASCADE, Coin, VTK9, Boost, HarfBuzz, `python3-lark`, `linuxdeploy`, and `appimagetool`). Then `assets/containers/freecad-build.sh` initializes git submodules, configures CMake with Ninja and `ccache` (with tests disabled), compiles FreeCAD, installs into `AppDir`, bundles Qt6 runtime plugins with a `qt.conf` and custom `AppRun` (falling back to `xcb` if the Wayland plugin is absent), runs `linuxdeploy` with multiarch `LD_LIBRARY_PATH` and `--deploy-deps-only`, and packages an `.AppImage` into `~/.local/share/podman-appimage-builder/appimages/`. Subsequent builds reuse the image, container, and CMake/`ccache` build directory.
+The first FreeCAD build builds the `localhost/packagetool-freecad:latest` Podman image from `assets/containers/freecad.Containerfile` (`debian:trixie-slim` with `C.UTF-8` locale, Qt6, `qt6-svg-plugins`, `qt6-wayland`, PySide6, Shiboken6, Python 3.13, `python3-defusedxml`, OpenCASCADE, Coin, VTK9, Boost, HarfBuzz, `python3-lark`, `linuxdeploy`, and `appimagetool`). Then `assets/containers/freecad-build.sh` initializes git submodules, configures CMake with Ninja and `ccache` (with tests disabled), compiles FreeCAD, installs into `AppDir`, bundles Python 3.13 stdlib/`dist-packages` and Qt6 runtime plugins with `qt.conf` and a custom `AppRun` (`PYTHONHOME`, `PYTHONPATH`, `PYTHONDONTWRITEBYTECODE=1`, and `xcb` fallback if the Wayland plugin is absent), runs `linuxdeploy` with multiarch `LD_LIBRARY_PATH` and per-plugin `--deploy-deps-only`, and packages an `.AppImage` into `~/.local/share/podman-appimage-builder/appimages/`. Subsequent builds reuse the image, container, and CMake/`ccache` build directory.
+
+On Wayland, FreeCAD may log a harmless `Coin warning in glxglue_isdirect(): Couldn't get current GLX context.` message; run with `QT_QPA_PLATFORM=xcb` if you prefer XWayland/GLX.
 
 ## License
 

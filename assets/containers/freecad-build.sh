@@ -64,6 +64,16 @@ if [[ -n "${ICON_FILE}" && -f "${ICON_FILE}" ]]; then
     cp -f "${ICON_FILE}" "${APPDIR}/freecad.svg"
 fi
 
+echo "[FreeCAD] Bundling Python stdlib and site packages..."
+PY_VER="$(/usr/bin/python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+mkdir -p "${APPDIR}/usr/lib/python3"
+if [[ -d "/usr/lib/python${PY_VER}" ]]; then
+    cp -a "/usr/lib/python${PY_VER}" "${APPDIR}/usr/lib/"
+fi
+if [[ -d "/usr/lib/python3/dist-packages" ]]; then
+    cp -a "/usr/lib/python3/dist-packages" "${APPDIR}/usr/lib/python3/"
+fi
+
 echo "[FreeCAD] Bundling Qt6 plugins..."
 MULTIARCH="$(gcc -dumpmachine 2>/dev/null || echo x86_64-linux-gnu)"
 QT6_PLUGINS_SRC="/usr/lib/${MULTIARCH}/qt6/plugins"
@@ -101,18 +111,21 @@ Libraries = lib
 EOF
 
 APPRUN_SCRIPT="${BUILD_DIR}/AppRun"
-cat > "${APPRUN_SCRIPT}" <<'EOF'
+cat > "${APPRUN_SCRIPT}" <<EOF
 #!/usr/bin/env bash
-HERE="$(dirname "$(readlink -f "${0}")")"
-export LD_LIBRARY_PATH="${HERE}/usr/lib:${HERE}/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-export QT_PLUGIN_PATH="${HERE}/usr/plugins"
-export QML2_IMPORT_PATH="${HERE}/usr/qml"
-if [[ -z "${QT_QPA_PLATFORM:-}" ]]; then
-    if [[ ! -f "${HERE}/usr/plugins/platforms/libqwayland-generic.so" && ! -f "${HERE}/usr/plugins/platforms/libqwayland-egl.so" ]]; then
+HERE="\$(dirname "\$(readlink -f "\${0}")")"
+export LD_LIBRARY_PATH="\${HERE}/usr/lib:\${HERE}/usr/lib/${MULTIARCH}\${LD_LIBRARY_PATH:+:\${LD_LIBRARY_PATH}}"
+export QT_PLUGIN_PATH="\${HERE}/usr/plugins"
+export QML2_IMPORT_PATH="\${HERE}/usr/qml"
+export PYTHONHOME="\${HERE}/usr"
+export PYTHONPATH="\${HERE}/usr/lib/python3/dist-packages\${PYTHONPATH:+:\${PYTHONPATH}}"
+export PYTHONDONTWRITEBYTECODE=1
+if [[ -z "\${QT_QPA_PLATFORM:-}" ]]; then
+    if [[ ! -f "\${HERE}/usr/plugins/platforms/libqwayland-generic.so" && ! -f "\${HERE}/usr/plugins/platforms/libqwayland-egl.so" ]]; then
         export QT_QPA_PLATFORM=xcb
     fi
 fi
-exec "${HERE}/usr/bin/FreeCAD" "$@"
+exec "\${HERE}/usr/bin/FreeCAD" "\$@"
 EOF
 chmod +x "${APPRUN_SCRIPT}"
 
@@ -126,7 +139,9 @@ fi
 
 DEPLOY_DEPS_ARGS=()
 if [[ -d "${APPDIR}/usr/plugins" ]]; then
-    DEPLOY_DEPS_ARGS+=(--deploy-deps-only "${APPDIR}/usr/plugins")
+    while IFS= read -r -d '' plugin_so; do
+        DEPLOY_DEPS_ARGS+=(--deploy-deps-only "${plugin_so}")
+    done < <(find "${APPDIR}/usr/plugins" -type f -name '*.so' -print0)
 fi
 
 linuxdeploy \

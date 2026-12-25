@@ -57,6 +57,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     pybind11-dev \
     pyside6-tools \
+    python3-defusedxml \
     python3-dev \
     python3-lark \
     python3-matplotlib \
@@ -77,6 +78,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     qt6-base-dev \
     qt6-base-dev-tools \
     qt6-svg-dev \
+    qt6-svg-plugins \
     qt6-tools-dev \
     qt6-tools-dev-tools \
     qt6-wayland \

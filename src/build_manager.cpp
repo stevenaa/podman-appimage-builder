@@ -897,6 +897,26 @@ bool BuildManager::do_podman_build(const std::string& repo_id, bool force_rebuil
         append_repo_log(repo.id, LogLevel::Success,
                         "[" + repo.name + "] Build completed in " + dur + " (check " + appimages_dir() + ").", log_file);
     }
+
+    std::string cname = repo_container_name(repo);
+    if (podman_container_exists(cname)) {
+        std::vector<std::string> stop_cmd = {"podman", "stop", cname};
+        append_repo_log(repo.id, LogLevel::Info, "[" + repo.name + "] Stopping container " + cname + "...", log_file);
+        append_repo_log(repo.id, LogLevel::Command, "$ " + format_command(stop_cmd), log_file);
+        std::atomic<bool> no_cancel{false};
+        auto stop_res = run_process_streaming(stop_cmd, "", no_cancel, [this, &repo, &log_file](const std::string& chunk) {
+            append_repo_log_multiline(repo.id, LogLevel::Output, chunk, log_file);
+        });
+        if (stop_res.exit_code == 0) {
+            append_repo_log(repo.id, LogLevel::Success, "[" + repo.name + "] Stopped container " + cname, log_file);
+        } else {
+            append_repo_log(repo.id, LogLevel::Warning,
+                            "[" + repo.name + "] Failed to stop container " + cname +
+                                " (exit code " + std::to_string(stop_res.exit_code) + ").",
+                            log_file);
+        }
+        refresh_containers_async(true);
+    }
     return true;
 }
 
