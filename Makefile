@@ -6,6 +6,7 @@ INCLUDES := -Iinclude -Ithird_party/imgui -Ithird_party/imgui/backends
 PKG_CFLAGS := $(shell pkg-config --cflags glfw3 gl libpng 2>/dev/null)
 PKG_LIBS := $(shell pkg-config --libs glfw3 gl libpng 2>/dev/null) -ldl -lpthread
 
+DEP_FLAGS := -MMD -MP
 RELEASE_FLAGS := -O2 -DNDEBUG
 DEBUG_FLAGS := -O0 -g3 -DDEBUG
 
@@ -61,19 +62,22 @@ $(APP_DBG): $(CORE_OBJS_DBG) $(GUI_OBJS_DBG) $(IMGUI_OBJS_DBG)
 
 $(OBJ_REL)/%.o: src/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(STD) $(WARN) $(RELEASE_FLAGS) $(INCLUDES) $(PKG_CFLAGS) -c $< -o $@
+	$(CXX) $(STD) $(WARN) $(DEP_FLAGS) $(RELEASE_FLAGS) $(INCLUDES) $(PKG_CFLAGS) -c $< -o $@
 
 $(OBJ_DBG)/%.o: src/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(STD) $(WARN) $(DEBUG_FLAGS) $(INCLUDES) $(PKG_CFLAGS) -c $< -o $@
+	$(CXX) $(STD) $(WARN) $(DEP_FLAGS) $(DEBUG_FLAGS) $(INCLUDES) $(PKG_CFLAGS) -c $< -o $@
 
 $(OBJ_REL)/imgui/%.o: third_party/imgui/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(STD) $(RELEASE_FLAGS) $(INCLUDES) $(PKG_CFLAGS) -c $< -o $@
+	$(CXX) $(STD) $(DEP_FLAGS) $(RELEASE_FLAGS) $(INCLUDES) $(PKG_CFLAGS) -c $< -o $@
 
 $(OBJ_DBG)/imgui/%.o: third_party/imgui/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(STD) $(DEBUG_FLAGS) $(INCLUDES) $(PKG_CFLAGS) -c $< -o $@
+	$(CXX) $(STD) $(DEP_FLAGS) $(DEBUG_FLAGS) $(INCLUDES) $(PKG_CFLAGS) -c $< -o $@
+
+-include $(CORE_OBJS_REL:.o=.d) $(GUI_OBJS_REL:.o=.d) $(IMGUI_OBJS_REL:.o=.d) \
+         $(CORE_OBJS_DBG:.o=.d) $(GUI_OBJS_DBG:.o=.d) $(IMGUI_OBJS_DBG:.o=.d)
 
 test: $(TEST_BIN)
 	./$(TEST_BIN)
