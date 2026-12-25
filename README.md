@@ -6,11 +6,11 @@ A C++20 / Dear ImGui desktop tool for managing Git repositories and building sta
 
 ## Features
 
-- **Repository list** with auto-adjusting column widths, expanding/wrapping **Actions** column (`Update`, `Build AppImage`, `Rebuild Image + Build`, `Remove Repository`, `View Build Log`, `Edit`), live status, **last built**, and **last updated** timestamps
-- **Persistent Podman containers** (`packagetool-<id>`) reused across builds with `ccache` and SELinux-safe `:Z` bind mounts; containers are stopped automatically when a build succeeds and on exit
+- **Repository list** with auto-adjusting column widths, expanding/wrapping **Actions** column (`Update`, `Rebuild Image + Build`, `Remove Repository`, `View Build Log`, `Edit`), live status, **last built**, and **last updated** timestamps
+- **Persistent Podman containers** (`<id>`) reused across builds with `ccache` and SELinux-safe `:Z` bind mounts; containers are stopped automatically when a build succeeds and on exit
 - **Running Containers (N) tab** with live running count, `Show stopped (-a)` enabled by default, and per-container `Logs`, `Start` / `Stop`, `Delete`, and `Terminal` actions
 - **Add / Edit / Remove repositories** with resizable modal, wrapped multiline inputs, custom Containerfile, image tag, build script, or inline custom command
-- **Resizable layout splitters** between the repository table, details pane, and build output window
+- **Resizable layout splitters** between the repository table, word-wrapped details pane, and build output window
 - **Live Build Output window** with per-repo log switching, persistent log files (`Load Last Log`), filtering, auto-scroll, theme-aware color coding, optional selectable text mode, copy, and clear
 - **Live CPU & RAM usage** readouts in the toolbar (updated once per second)
 - **Themes & Settings**: `System` / `Dark` / `Light` theme selector and a **Settings** window to choose system font (`.ttf`/`.otf`) and font size
@@ -78,7 +78,7 @@ build/                            # Generated objects and binaries (gitignored)
 
 ## Runtime Data Layout
 
-By default, state is stored under `$XDG_DATA_HOME/podman-appimage-builder` (or `~/.local/share/podman-appimage-builder`). The `packagetool-<id>` / `localhost/packagetool-<id>:latest` container prefixes are retained for compatibility with existing containers:
+By default, state is stored under `$XDG_DATA_HOME/podman-appimage-builder` (or `~/.local/share/podman-appimage-builder`):
 
 - `repos.json` — Configured repositories, timestamps, theme/font settings, and last build artifacts
 - `repos/<id>/` — Cloned git repositories
@@ -88,9 +88,15 @@ By default, state is stored under `$XDG_DATA_HOME/podman-appimage-builder` (or `
 
 ## FreeCAD Container Notes
 
-The first FreeCAD build builds the `localhost/packagetool-freecad:latest` Podman image from `assets/containers/freecad.Containerfile` (`debian:trixie-slim` with `C.UTF-8` locale, Qt6, `qt6-svg-plugins`, `qt6-wayland`, PySide6, Shiboken6, Python 3.13, `python3-defusedxml`, OpenCASCADE, Coin, VTK9, Boost, HarfBuzz, `python3-lark`, `linuxdeploy`, and `appimagetool`). Then `assets/containers/freecad-build.sh` initializes git submodules, configures CMake with Ninja and `ccache` (with tests disabled), compiles FreeCAD, installs into `AppDir`, bundles Python 3.13 stdlib/`dist-packages` and Qt6 runtime plugins with `qt.conf` and a custom `AppRun` (`PYTHONHOME`, `PYTHONPATH`, `PYTHONDONTWRITEBYTECODE=1`, and `xcb` fallback if the Wayland plugin is absent), runs `linuxdeploy` with multiarch `LD_LIBRARY_PATH` and per-plugin `--deploy-deps-only`, and packages an `.AppImage` into `~/.local/share/podman-appimage-builder/appimages/`. Subsequent builds reuse the image, container, and CMake/`ccache` build directory.
+The first FreeCAD build builds the `localhost/freecad:latest` Podman image from `assets/containers/freecad.Containerfile` (`debian:trixie-slim` with `C.UTF-8` locale, Qt6, `qt6-svg-plugins`, `qt6-wayland`, PySide6, Shiboken6, Python 3.13, `python3-defusedxml`, OpenCASCADE, Coin, VTK9, Boost, HarfBuzz, `python3-lark`, `linuxdeploy`, and `appimagetool`). Then `assets/containers/freecad-build.sh` initializes git submodules, configures CMake with Ninja and `ccache` (with tests disabled), compiles FreeCAD, installs into `AppDir`, bundles Python 3.13 stdlib/`dist-packages` and Qt6 runtime plugins with `qt.conf` and a custom `AppRun` (`PYTHONHOME`, `PYTHONPATH`, `PYTHONDONTWRITEBYTECODE=1`, and `xcb` fallback if the Wayland plugin is absent), runs `linuxdeploy` with multiarch `LD_LIBRARY_PATH` and per-plugin `--deploy-deps-only`, and packages an `.AppImage` into `~/.local/share/podman-appimage-builder/appimages/`. Subsequent builds reuse the image, container, and CMake/`ccache` build directory.
 
 On Wayland, FreeCAD may log a harmless `Coin warning in glxglue_isdirect(): Couldn't get current GLX context.` message; run with `QT_QPA_PLATFORM=xcb` if you prefer XWayland/GLX.
+
+## GIMP 3 Container Notes
+
+The GIMP 3 recipe uses `assets/containers/gimp.Containerfile` (`debian:trixie-slim` with `apt-get build-dep gimp`, `libappstream-dev`, `meson`, `ninja-build`, `ccache`, `linuxdeploy`, and `appimagetool`) to build `localhost/gimp:latest`. `assets/containers/gimp-build.sh` initializes git submodules (including `gimp-data`), configures Meson with `-Dgi-docgen=disabled`, installs into `AppDir`, bundles runtime plugins and data (`babl-0.1`, `gegl-0.4`, `gdk-pixbuf-2.0`, `gio/modules`, merged `girepository-1.0` typelibs, and compiled `glib-2.0/schemas`), generates a custom `AppRun` (`PATH`, `LD_LIBRARY_PATH`, `XDG_DATA_DIRS`, `BABL_PATH`, `GEGL_PATH`, `GIMP3_*`, `GSETTINGS_SCHEMA_DIR`, `GI_TYPELIB_PATH`, `GIO_MODULE_DIR`, and runtime-relocated `GDK_PIXBUF_MODULE_FILE`), runs `linuxdeploy` with multiarch `LD_LIBRARY_PATH` and per-plugin `--deploy-deps-only`, and packages the `.AppImage` into `~/.local/share/podman-appimage-builder/appimages/`.
+
+*(On KDE Plasma, GTK may log harmless `Failed to load module "colorreload-gtk-module"` / `"window-decorations-gtk-module"` messages from host `GTK_MODULES`.)*
 
 ## License
 

@@ -104,13 +104,13 @@ static void test_podman_command_generation() {
     assert(create_cmd[0] == "podman" && create_cmd[1] == "run");
     std::string create_str = format_command(create_cmd);
     assert(create_str.find("--rm") == std::string::npos);
-    assert(create_str.find("--name packagetool-freecad") != std::string::npos);
+    assert(create_str.find("--name freecad") != std::string::npos);
     assert(create_str.find(":/src:Z") != std::string::npos);
     assert(create_str.find(":/out:Z") != std::string::npos);
 
     auto run_cmd = mgr.build_podman_run_cmd(freecad);
     assert(run_cmd[0] == "podman" && run_cmd[1] == "exec");
-    assert(run_cmd[2] == "packagetool-freecad");
+    assert(run_cmd[2] == "freecad");
     fs::remove_all(tmp_ws);
     std::cout << "[PASS] test_podman_command_generation\n";
 }

@@ -19,6 +19,7 @@ RUN if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
         file \
         fuse3 \
         git \
+        libappstream-dev \
         meson \
         ninja-build \
         patchelf \

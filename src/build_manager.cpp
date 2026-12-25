@@ -229,7 +229,7 @@ bool BuildManager::add_repo(const RepoEntry& repo_in, std::string& out_error) {
     }
     if (repo.branch.empty()) repo.branch = "main";
     if (repo.container_image.empty()) {
-        repo.container_image = "localhost/packagetool-" + repo.id + ":latest";
+        repo.container_image = "localhost/" + repo.id + ":latest";
     }
     if (repo.last_built.empty()) repo.last_built = "Never";
     if (repo.last_updated.empty()) repo.last_updated = "Never";
@@ -384,7 +384,7 @@ bool BuildManager::start_build_repo(const std::string& repo_id, bool force_rebui
 }
 
 std::string BuildManager::repo_container_name(const RepoEntry& repo) const {
-    return "packagetool-" + repo.id;
+    return repo.id;
 }
 
 std::optional<RepoEntry> BuildManager::find_repo_locked(const std::string& repo_id) const {

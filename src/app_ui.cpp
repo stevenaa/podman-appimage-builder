@@ -720,12 +720,6 @@ void AppUI::render_repo_table() {
                 active_log_repo_id_ = repo.id;
                 manager_.start_update_repo(repo.id);
             }
-            wrap_small_button(cell_right_x, "Build AppImage");
-            if (ImGui::SmallButton("Build AppImage")) {
-                selected_repo_id_ = repo.id;
-                active_log_repo_id_ = repo.id;
-                manager_.start_build_repo(repo.id, false);
-            }
             wrap_small_button(cell_right_x, "Rebuild Image + Build");
             if (ImGui::SmallButton("Rebuild Image + Build")) {
                 selected_repo_id_ = repo.id;
@@ -782,6 +776,8 @@ void AppUI::render_repo_details() {
     const RepoEntry& r = *it;
     bool busy = manager_.is_busy();
 
+    ImGui::PushTextWrapPos(0.0f);
+
     ImVec4 title_col = active_dark_ ? ImVec4(0.95f, 0.96f, 0.98f, 1.0f) : ImVec4(0.10f, 0.12f, 0.16f, 1.0f);
     ImGui::TextColored(title_col, "%s", r.name.c_str());
     ImGui::SameLine();
@@ -792,7 +788,7 @@ void AppUI::render_repo_details() {
     ImGui::TextWrapped("%s", r.url.c_str());
 
     ImGui::TextDisabled("Podman Container:");
-    ImGui::TextUnformatted(manager_.repo_container_name(r).c_str());
+    ImGui::TextWrapped("%s", manager_.repo_container_name(r).c_str());
 
     ImGui::TextDisabled("Podman Image:");
     ImGui::TextWrapped("%s", r.container_image.c_str());
@@ -804,12 +800,12 @@ void AppUI::render_repo_details() {
     ImGui::TextWrapped("%s", r.build_script.empty() ? "(inline custom command)" : r.build_script.c_str());
 
     ImGui::TextDisabled("Last Built:");
-    ImGui::TextUnformatted(r.last_built.c_str());
+    ImGui::TextWrapped("%s", r.last_built.c_str());
 
     ImGui::TextDisabled("Build Time:");
     {
         std::string elapsed = manager_.active_build_elapsed(r.id);
-        ImGui::TextUnformatted(elapsed.empty() ? r.last_build_duration.c_str() : elapsed.c_str());
+        ImGui::TextWrapped("%s", elapsed.empty() ? r.last_build_duration.c_str() : elapsed.c_str());
     }
 
     ImGui::TextDisabled("Output Dir:");
@@ -829,6 +825,8 @@ void AppUI::render_repo_details() {
         ImGui::Spacing();
         ImGui::TextColored(active_dark_ ? ImVec4(0.96f, 0.40f, 0.40f, 1.0f) : ImVec4(0.76f, 0.12f, 0.12f, 1.0f), "Last Error: %s", r.last_error.c_str());
     }
+
+    ImGui::PopTextWrapPos();
     (void)busy;
 }
 
@@ -1179,7 +1177,7 @@ void AppUI::render_repo_modal() {
                                   ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 2.4f));
 
         ImGui::TextUnformatted("Container Image");
-        ImGui::InputTextWithHint("##ModalContainerImage", "auto (localhost/packagetool-<id>:latest)",
+        ImGui::InputTextWithHint("##ModalContainerImage", "auto (localhost/<id>:latest)",
                                  modal_container_image_, sizeof(modal_container_image_));
 
         ImGui::TextUnformatted("Build Script (optional path mounted at /build-appimage.sh)");

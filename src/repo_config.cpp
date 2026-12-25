@@ -115,7 +115,7 @@ RepoEntry make_freecad_default(const std::string& asset_base_dir) {
     repo.url = "https://github.com/FreeCAD/FreeCAD.git";
     repo.branch = "main";
     repo.container_file = (fs::path(asset_base_dir) / "containers" / "freecad.Containerfile").string();
-    repo.container_image = "localhost/packagetool-freecad:latest";
+    repo.container_image = "localhost/freecad:latest";
     repo.build_script = (fs::path(asset_base_dir) / "containers" / "freecad-build.sh").string();
     repo.custom_command = "";
     repo.last_built = "Never";
@@ -134,7 +134,7 @@ RepoEntry make_template_repo(const std::string& name,
     repo.url = url;
     repo.branch = branch.empty() ? "main" : branch;
     repo.container_file = (fs::path(asset_base_dir) / "containers" / "generic.Containerfile").string();
-    repo.container_image = "localhost/packagetool-" + repo.id + ":latest";
+    repo.container_image = "localhost/" + repo.id + ":latest";
     repo.build_script = "";
     repo.custom_command =
         "cmake -S /src -B /build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && "
@@ -184,7 +184,7 @@ static RepoEntry repo_from_json(const json& j) {
     r.url = j.value("url", "");
     r.branch = j.value("branch", "main");
     r.container_file = j.value("container_file", "");
-    r.container_image = j.value("container_image", "localhost/packagetool-" + r.id + ":latest");
+    r.container_image = j.value("container_image", "localhost/" + r.id + ":latest");
     r.build_script = j.value("build_script", "");
     r.custom_command = j.value("custom_command", "");
     r.last_built = j.value("last_built", "Never");
