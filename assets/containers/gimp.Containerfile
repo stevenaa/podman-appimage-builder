@@ -1,0 +1,42 @@
+# GIMP 3 AppImage builder container (Podman)
+# Uses Debian Trixie for native GIMP 3 / GTK3 / GEGL / BABL / Meson build dependencies.
+FROM debian:trixie-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV APPIMAGE_EXTRACT_AND_RUN=1
+
+# Enable deb-src so apt-get build-dep pulls all exact GIMP 3 dependencies cleanly
+RUN if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+        sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources; \
+    fi && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        ccache \
+        curl \
+        desktop-file-utils \
+        file \
+        fuse3 \
+        git \
+        meson \
+        ninja-build \
+        patchelf \
+        pkg-config \
+        wget && \
+    apt-get build-dep -y --no-install-recommends gimp && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install appimagetool for packaging the AppDir into a standalone AppImage
+RUN ARCH="$(uname -m)" && \
+    curl -fsSL -o /usr/local/bin/appimagetool \
+    "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${ARCH}.AppImage" && \
+    chmod +x /usr/local/bin/appimagetool
+
+# Install linuxdeploy for bundling shared libraries into the AppDir
+RUN ARCH="$(uname -m)" && \
+    curl -fsSL -o /usr/local/bin/linuxdeploy \
+    "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${ARCH}.AppImage" && \
+    chmod +x /usr/local/bin/linuxdeploy
+
+WORKDIR /src

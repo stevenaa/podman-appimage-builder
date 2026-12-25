@@ -1,0 +1,79 @@
+# Podman AppImage Builder
+
+A C++20 / Dear ImGui desktop tool for managing Git repositories and building standalone **AppImages** inside persistent **Podman** containers. Pre-configured with **FreeCAD**, and includes container recipes for **GIMP** and a generic template.
+
+![Podman AppImage Builder](main.png)
+
+## Features
+
+- **Repository list** with auto-adjusting column widths, expanding/wrapping **Actions** column (`Update`, `Build AppImage`, `Rebuild Image + Build`, `Remove Repository`, `View Build Log`, `Edit`), live status, **last built**, and **last updated** timestamps
+- **Persistent Podman containers** (`packagetool-<id>`) reused across builds with `ccache` and SELinux-safe `:Z` bind mounts; all running containers are stopped automatically on exit
+- **Running Containers (N) tab** with live running count, `Show stopped (-a)` enabled by default, and per-container `Logs`, `Start` / `Stop`, `Delete`, and `Terminal` actions
+- **Add / Edit / Remove repositories** with resizable modal, wrapped multiline inputs, custom Containerfile, image tag, build script, or inline custom command
+- **Resizable layout splitters** between the repository table, details pane, and build output window
+- **Live Build Output window** with per-repo log switching, persistent log files (`Load Last Log`), filtering, auto-scroll, theme-aware color coding, optional selectable text mode, copy, and clear
+- **Live CPU & RAM usage** readouts in the toolbar (updated once per second)
+- **Themes & Settings**: `System` / `Dark` / `Light` theme selector and a **Settings** window to choose system font (`.ttf`/`.otf`) and font size
+
+## Container Recipes
+
+| Target | Containerfile | Build Script |
+| --- | --- | --- |
+| FreeCAD (`main`, Qt6) | `assets/containers/freecad.Containerfile` | `assets/containers/freecad-build.sh` |
+| GIMP 3 | `assets/containers/gimp.Containerfile` | `assets/containers/gimp-build.sh` |
+| Generic template | `assets/containers/generic.Containerfile` | *(custom command)* |
+
+## Dependencies
+
+- `g++` (C++20)
+- `make`
+- `pkg-config`
+- `glfw3` and OpenGL (`gl`) dev headers
+- `nlohmann-json` header (`<nlohmann/json.hpp>`)
+- `git`
+- `podman`
+- Dear ImGui v1.91.8 (vendored in `third_party/imgui`)
+
+## Build & Run
+
+```bash
+make          # Build release binary -> build/bin/podman-appimage-builder
+make debug    # Build debug binary   -> build/bin/podman-appimage-builder-debug
+make test     # Build & run unit tests -> build/bin/test_core
+make clean    # Remove build/
+```
+
+Launch the GUI:
+
+```bash
+./build/bin/podman-appimage-builder
+```
+
+## Project Layout
+
+```text
+include/podman_appimage_builder/  # Public C++ headers (namespace podman_appimage_builder)
+src/                              # Application and backend implementation
+tests/test_core.cpp               # Core unit tests
+assets/containers/                # Containerfiles and build scripts
+third_party/imgui/                # Vendored Dear ImGui v1.91.8
+build/                            # Generated objects and binaries (gitignored)
+```
+
+## Runtime Data Layout
+
+By default, state is stored under `$XDG_DATA_HOME/packagetool` (or `~/.local/share/packagetool`) — the `packagetool` directory name and `packagetool-<id>` / `localhost/packagetool-<id>:latest` container prefixes are retained for compatibility with existing local data and containers:
+
+- `repos.json` — Configured repositories, timestamps, theme/font settings, and last build artifacts
+- `repos/<id>/` — Cloned git repositories
+- `builds/<id>/` — Persistent container build caches & `ccache`
+- `logs/<id>/` — Timestamped build, update, and container logs
+- `appimages/` — Output `.AppImage` artifacts
+
+## FreeCAD Container Notes
+
+The first FreeCAD build builds the `localhost/packagetool-freecad:latest` Podman image from `assets/containers/freecad.Containerfile` (`debian:trixie-slim` with Qt6, PySide6, Shiboken6, Python 3.13, OpenCASCADE, Coin, VTK9, Boost, HarfBuzz, `python3-lark`, `linuxdeploy`, and `appimagetool`). Then `assets/containers/freecad-build.sh` initializes git submodules, configures CMake with Ninja and `ccache` (with tests disabled), compiles FreeCAD, and packages an `.AppImage` into `~/.local/share/packagetool/appimages/`. Subsequent builds reuse the image, container, and CMake/`ccache` build directory.
+
+## License
+
+This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
