@@ -62,6 +62,7 @@ public:
     bool start_reset_repo(const std::string& repo_id);
     bool start_update_all();
     bool start_build_repo(const std::string& repo_id, bool force_rebuild_image);
+    bool start_rebuild_image(const std::string& repo_id);
     void cancel_active_job();
 
     // Podman container inspection
@@ -103,6 +104,7 @@ private:
     void run_worker(const std::string& label, std::function<void()> task);
     bool do_git_sync(const std::string& repo_id);
     bool do_git_reset(const std::string& repo_id);
+    bool do_podman_image_build(const RepoEntry& repo, const std::string& log_file);
     bool do_podman_build(const std::string& repo_id, bool force_rebuild_image);
     bool find_latest_appimage(const std::string& repo_name, std::string& out_path) const;
     void set_repo_status(const std::string& repo_id, BuildStatus status, const std::string& error = "");

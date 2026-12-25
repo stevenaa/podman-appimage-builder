@@ -132,13 +132,78 @@ void copy_to_buf(char* dst, std::size_t dst_size, const std::string& src) {
 }
 
 // Places the next small button on the same line only if it fits within the current cell width.
-void wrap_small_button(float cell_right_x, const char* next_label) {
+void wrap_small_button_width(float cell_right_x, float btn_w) {
     const ImGuiStyle& style = ImGui::GetStyle();
-    float btn_w = ImGui::CalcTextSize(next_label).x + style.FramePadding.x * 2.0f;
     float next_x = ImGui::GetItemRectMax().x + style.ItemSpacing.x + btn_w;
     if (next_x < cell_right_x) {
         ImGui::SameLine();
     }
+}
+
+void wrap_small_button(float cell_right_x, const char* next_label) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    float btn_w = ImGui::CalcTextSize(next_label).x + style.FramePadding.x * 2.0f;
+    wrap_small_button_width(cell_right_x, btn_w);
+}
+
+bool small_trash_button(const char* id, float size, const char* tooltip) {
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    bool clicked = ImGui::InvisibleButton(id, ImVec2(size, size));
+    bool hovered = ImGui::IsItemHovered();
+    bool held = ImGui::IsItemActive();
+
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    ImU32 bg_col = ImGui::GetColorU32(held ? ImGuiCol_ButtonActive
+                                           : (hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button));
+    dl->AddRectFilled(pos, ImVec2(pos.x + size, pos.y + size), bg_col, style.FrameRounding);
+    if (style.FrameBorderSize > 0.0f) {
+        dl->AddRect(pos, ImVec2(pos.x + size, pos.y + size),
+                    ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding, 0, style.FrameBorderSize);
+    }
+
+    ImU32 fg_col = hovered
+        ? IM_COL32(235, 85, 85, 255)
+        : ImGui::GetColorU32(ImGuiCol_Text);
+
+    // Draw crisp vector trashcan icon centered in button
+    float cx = pos.x + size * 0.5f;
+    float top = pos.y + size * 0.22f;
+    float bot = pos.y + size * 0.80f;
+    float thick = std::max(1.0f, size * 0.075f);
+
+    // Handle on lid
+    float handle_w = size * 0.16f;
+    float handle_h = size * 0.07f;
+    dl->AddLine(ImVec2(cx - handle_w * 0.5f, top), ImVec2(cx + handle_w * 0.5f, top), fg_col, thick);
+    dl->AddLine(ImVec2(cx - handle_w * 0.5f, top), ImVec2(cx - handle_w * 0.5f, top + handle_h), fg_col, thick);
+    dl->AddLine(ImVec2(cx + handle_w * 0.5f, top), ImVec2(cx + handle_w * 0.5f, top + handle_h), fg_col, thick);
+
+    // Lid
+    float lid_y = top + handle_h;
+    float lid_w = size * 0.52f;
+    dl->AddLine(ImVec2(cx - lid_w * 0.5f, lid_y), ImVec2(cx + lid_w * 0.5f, lid_y), fg_col, thick);
+
+    // Body (slightly tapered)
+    float body_top = lid_y + size * 0.08f;
+    float body_top_half = size * 0.20f;
+    float body_bot_half = size * 0.16f;
+    dl->AddLine(ImVec2(cx - body_top_half, body_top), ImVec2(cx - body_bot_half, bot), fg_col, thick);
+    dl->AddLine(ImVec2(cx + body_top_half, body_top), ImVec2(cx + body_bot_half, bot), fg_col, thick);
+    dl->AddLine(ImVec2(cx - body_bot_half, bot), ImVec2(cx + body_bot_half, bot), fg_col, thick);
+
+    // Inner ribs
+    float rib_top = body_top + size * 0.06f;
+    float rib_bot = bot - size * 0.07f;
+    float rib_off = size * 0.065f;
+    dl->AddLine(ImVec2(cx - rib_off, rib_top), ImVec2(cx - rib_off * 0.85f, rib_bot), fg_col, std::max(1.0f, thick * 0.8f));
+    dl->AddLine(ImVec2(cx + rib_off, rib_top), ImVec2(cx + rib_off * 0.85f, rib_bot), fg_col, std::max(1.0f, thick * 0.8f));
+
+    if (hovered && tooltip && tooltip[0] != '\0') {
+        ImGui::SetTooltip("%s", tooltip);
+    }
+    return clicked;
 }
 
 std::string soft_wrap_text(const std::string& input, std::size_t max_cols) {
@@ -465,7 +530,10 @@ void AppUI::render() {
     // Top tabbed section: Repositories | Running Containers
     ImGui::BeginChild("TopSplit", ImVec2(0.0f, top_h), ImGuiChildFlags_None);
     if (ImGui::BeginTabBar("MainTabs")) {
-        if (ImGui::BeginTabItem("Repositories")) {
+        char repos_tab_label[64];
+        std::snprintf(repos_tab_label, sizeof(repos_tab_label),
+                      "Repositories (%zu)###RepositoriesTab", manager_.repos_snapshot().size());
+        if (ImGui::BeginTabItem(repos_tab_label)) {
             float avail_w = ImGui::GetContentRegionAvail().x;
             float max_details_w = std::max(kMinDetailsWidth, avail_w - kMinTableWidth - kSplitterSize);
             details_width_ = std::clamp(details_width_, kMinDetailsWidth, max_details_w);
@@ -720,27 +788,21 @@ void AppUI::render_repo_table() {
                 active_log_repo_id_ = repo.id;
                 manager_.start_update_repo(repo.id);
             }
-            wrap_small_button(cell_right_x, "Rebuild Image + Build");
-            if (ImGui::SmallButton("Rebuild Image + Build")) {
+            wrap_small_button(cell_right_x, "Rebuild Image");
+            if (ImGui::SmallButton("Rebuild Image")) {
                 selected_repo_id_ = repo.id;
                 active_log_repo_id_ = repo.id;
-                manager_.start_build_repo(repo.id, true);
+                manager_.start_rebuild_image(repo.id);
             }
-            wrap_small_button(cell_right_x, "Remove Repository");
-            if (ImGui::SmallButton("Remove Repository")) {
-                std::string remove_id = repo.id;
-                manager_.remove_repo(remove_id);
-                auto remaining = manager_.repos_snapshot();
-                if (selected_repo_id_ == remove_id) {
-                    selected_repo_id_ = remaining.empty() ? "" : remaining.front().id;
-                }
-                if (active_log_repo_id_ == remove_id) {
-                    active_log_repo_id_.clear();
-                }
+            wrap_small_button(cell_right_x, "Build");
+            if (ImGui::SmallButton("Build")) {
+                selected_repo_id_ = repo.id;
+                active_log_repo_id_ = repo.id;
+                manager_.start_build_repo(repo.id, false);
             }
             ImGui::EndDisabled();
-            wrap_small_button(cell_right_x, "View Build Log");
-            if (ImGui::SmallButton("View Build Log")) {
+            wrap_small_button(cell_right_x, "Log");
+            if (ImGui::SmallButton("Log")) {
                 selected_repo_id_ = repo.id;
                 active_log_repo_id_ = repo.id;
                 log_load_notice_.clear();
@@ -754,6 +816,21 @@ void AppUI::render_repo_table() {
                 selected_repo_id_ = repo.id;
                 open_edit_modal(repo);
             }
+            ImGui::BeginDisabled(busy);
+            float trash_size = ImGui::GetTextLineHeight() + ImGui::GetStyle().FramePadding.y * 0.5f;
+            wrap_small_button_width(cell_right_x, trash_size);
+            if (small_trash_button("##remove_repo", trash_size, "Remove Repository")) {
+                std::string remove_id = repo.id;
+                manager_.remove_repo(remove_id);
+                auto remaining = manager_.repos_snapshot();
+                if (selected_repo_id_ == remove_id) {
+                    selected_repo_id_ = remaining.empty() ? "" : remaining.front().id;
+                }
+                if (active_log_repo_id_ == remove_id) {
+                    active_log_repo_id_.clear();
+                }
+            }
+            ImGui::EndDisabled();
 
             ImGui::PopID();
         }

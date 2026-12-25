@@ -383,6 +383,33 @@ bool BuildManager::start_build_repo(const std::string& repo_id, bool force_rebui
     return true;
 }
 
+bool BuildManager::start_rebuild_image(const std::string& repo_id) {
+    if (busy_.load()) return false;
+    run_worker("Rebuilding Podman image...", [this, repo_id]() {
+        std::optional<RepoEntry> repo_opt;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            repo_opt = find_repo_locked(repo_id);
+        }
+        if (!repo_opt) return;
+        const RepoEntry& repo = *repo_opt;
+        std::string log_file = start_repo_log_file(repo.id, "image");
+        if (!do_podman_image_build(repo, log_file)) {
+            return;
+        }
+        std::string cname = repo_container_name(repo);
+        if (podman_container_exists(cname)) {
+            append_repo_log(repo.id, LogLevel::Info, "[" + repo.name + "] Removing old container " + cname + " so next build uses the updated image...", log_file);
+            run_process_streaming({"podman", "rm", "-f", cname}, "", cancel_requested_, [this, &repo, &log_file](const std::string& chunk) {
+                append_repo_log_multiline(repo.id, LogLevel::Output, chunk, log_file);
+            });
+            refresh_containers_async(true);
+        }
+        set_repo_status(repo.id, BuildStatus::Idle);
+    });
+    return true;
+}
+
 std::string BuildManager::repo_container_name(const RepoEntry& repo) const {
     return repo.id;
 }
@@ -782,6 +809,36 @@ bool BuildManager::do_git_reset(const std::string& repo_id) {
     return true;
 }
 
+bool BuildManager::do_podman_image_build(const RepoEntry& repo, const std::string& log_file) {
+    if (repo.container_file.empty() || !fs::exists(repo.container_file)) {
+        std::string err = "Containerfile not found: " + repo.container_file;
+        set_repo_status(repo.id, BuildStatus::Failed, err);
+        append_repo_log(repo.id, LogLevel::Error, "[" + repo.name + "] " + err, log_file);
+        return false;
+    }
+    set_repo_status(repo.id, BuildStatus::BuildingImage);
+    append_repo_log(repo.id, LogLevel::Info, "[" + repo.name + "] Building Podman image " + repo.container_image + "...", log_file);
+    auto img_cmd = build_podman_image_cmd(repo);
+    append_repo_log(repo.id, LogLevel::Command, "$ " + format_command(img_cmd), log_file);
+
+    auto img_res = run_process_streaming(img_cmd, "", cancel_requested_, [this, &repo, &log_file](const std::string& chunk) {
+        append_repo_log_multiline(repo.id, LogLevel::Output, chunk, log_file);
+    });
+    if (img_res.cancelled) {
+        set_repo_status(repo.id, BuildStatus::Cancelled, "Cancelled by user");
+        append_repo_log(repo.id, LogLevel::Warning, "[" + repo.name + "] Image build cancelled.", log_file);
+        return false;
+    }
+    if (img_res.exit_code != 0) {
+        std::string err = "podman build exited with code " + std::to_string(img_res.exit_code);
+        set_repo_status(repo.id, BuildStatus::Failed, err);
+        append_repo_log(repo.id, LogLevel::Error, "[" + repo.name + "] " + err, log_file);
+        return false;
+    }
+    append_repo_log(repo.id, LogLevel::Success, "[" + repo.name + "] Container image ready.", log_file);
+    return true;
+}
+
 bool BuildManager::do_podman_build(const std::string& repo_id, bool force_rebuild_image) {
     RepoEntry repo;
     {
@@ -817,32 +874,9 @@ bool BuildManager::do_podman_build(const std::string& repo_id, bool force_rebuil
 
     bool need_image = force_rebuild_image || repo.rebuild_image || !podman_image_exists(repo.container_image);
     if (need_image) {
-        if (repo.container_file.empty() || !fs::exists(repo.container_file)) {
-            std::string err = "Containerfile not found: " + repo.container_file;
-            set_repo_status(repo.id, BuildStatus::Failed, err);
-            append_repo_log(repo.id, LogLevel::Error, "[" + repo.name + "] " + err, log_file);
+        if (!do_podman_image_build(repo, log_file)) {
             return false;
         }
-        set_repo_status(repo.id, BuildStatus::BuildingImage);
-        append_repo_log(repo.id, LogLevel::Info, "[" + repo.name + "] Building Podman image " + repo.container_image + "...", log_file);
-        auto img_cmd = build_podman_image_cmd(repo);
-        append_repo_log(repo.id, LogLevel::Command, "$ " + format_command(img_cmd), log_file);
-
-        auto img_res = run_process_streaming(img_cmd, "", cancel_requested_, [this, &repo, &log_file](const std::string& chunk) {
-            append_repo_log_multiline(repo.id, LogLevel::Output, chunk, log_file);
-        });
-        if (img_res.cancelled) {
-            set_repo_status(repo.id, BuildStatus::Cancelled, "Cancelled by user");
-            append_repo_log(repo.id, LogLevel::Warning, "[" + repo.name + "] Image build cancelled.", log_file);
-            return false;
-        }
-        if (img_res.exit_code != 0) {
-            std::string err = "podman build exited with code " + std::to_string(img_res.exit_code);
-            set_repo_status(repo.id, BuildStatus::Failed, err);
-            append_repo_log(repo.id, LogLevel::Error, "[" + repo.name + "] " + err, log_file);
-            return false;
-        }
-        append_repo_log(repo.id, LogLevel::Success, "[" + repo.name + "] Container image ready.", log_file);
     } else {
         append_repo_log(repo.id, LogLevel::Info, "[" + repo.name + "] Reusing existing Podman image: " + repo.container_image, log_file);
     }

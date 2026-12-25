@@ -59,9 +59,27 @@ Categories=Graphics;Science;Engineering;
 EOF
 fi
 
-ICON_FILE="$(find "${APPDIR}/usr/share/icons" "${SRC_DIR}/src/Gui/Icons" -name '*freecad*.svg' -o -name '*FreeCAD*.svg' 2>/dev/null | head -n 1 || true)"
-if [[ -n "${ICON_FILE}" && -f "${ICON_FILE}" ]]; then
-    cp -f "${ICON_FILE}" "${APPDIR}/freecad.svg"
+ICON_NAME="$(grep -m1 '^Icon=' "${DESKTOP_FILE}" | cut -d= -f2- || echo 'org.freecad.FreeCAD')"
+ICON_PNG=""
+for size in 512x512 256x256 128x128 64x64 48x48 32x32 16x16; do
+    CAND="${APPDIR}/usr/share/icons/hicolor/${size}/apps/${ICON_NAME}.png"
+    if [[ -f "${CAND}" ]]; then
+        ICON_PNG="${CAND}"
+        break
+    fi
+done
+ICON_DEST=""
+if [[ -n "${ICON_PNG}" ]]; then
+    ICON_DEST="${APPDIR}/${ICON_NAME}.png"
+    cp -f "${ICON_PNG}" "${ICON_DEST}"
+    ln -sf "${ICON_NAME}.png" "${APPDIR}/.DirIcon"
+else
+    ICON_FILE="$(find "${APPDIR}/usr/share/icons" "${SRC_DIR}/src/Gui/Icons" -name '*freecad*.svg' -o -name '*FreeCAD*.svg' 2>/dev/null | head -n 1 || true)"
+    if [[ -n "${ICON_FILE}" && -f "${ICON_FILE}" ]]; then
+        ICON_DEST="${APPDIR}/${ICON_NAME}.svg"
+        cp -f "${ICON_FILE}" "${ICON_DEST}"
+        ln -sf "${ICON_NAME}.svg" "${APPDIR}/.DirIcon"
+    fi
 fi
 
 echo "[FreeCAD] Bundling Python stdlib and site packages..."
@@ -149,7 +167,7 @@ linuxdeploy \
     --executable "${APPDIR}/usr/bin/FreeCAD" \
     --desktop-file "${DESKTOP_FILE}" \
     --custom-apprun "${APPRUN_SCRIPT}" \
-    ${ICON_FILE:+--icon-file "${APPDIR}/freecad.svg"} \
+    ${ICON_DEST:+--icon-file "${ICON_DEST}"} \
     "${DEPLOY_DEPS_ARGS[@]}"
 
 GIT_REV="$(git -C "${SRC_DIR}" rev-parse --short HEAD 2>/dev/null || echo 'local')"
