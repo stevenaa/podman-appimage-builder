@@ -258,6 +258,7 @@ bool BuildManager::update_repo_entry(const RepoEntry& repo_in, std::string& out_
             existing.branch = repo_in.branch.empty() ? "main" : repo_in.branch;
             existing.container_file = repo_in.container_file;
             existing.container_image = repo_in.container_image;
+            existing.base_image = repo_in.base_image;
             existing.build_script = repo_in.build_script;
             existing.custom_command = repo_in.custom_command;
             existing.rebuild_image = repo_in.rebuild_image;
@@ -424,12 +425,17 @@ std::optional<RepoEntry> BuildManager::find_repo_locked(const std::string& repo_
 std::vector<std::string> BuildManager::build_podman_image_cmd(const RepoEntry& repo) const {
     fs::path cf(repo.container_file);
     std::string context = cf.has_parent_path() ? cf.parent_path().string() : ".";
-    return {
+    std::vector<std::string> cmd = {
         "podman", "build",
         "-t", repo.container_image,
         "-f", repo.container_file,
-        context
     };
+    if (!repo.base_image.empty()) {
+        cmd.push_back("--from");
+        cmd.push_back(repo.base_image);
+    }
+    cmd.push_back(context);
+    return cmd;
 }
 
 std::vector<std::string> BuildManager::build_podman_create_cmd(const RepoEntry& repo) const {

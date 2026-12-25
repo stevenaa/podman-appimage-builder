@@ -161,6 +161,7 @@ static json repo_to_json(const RepoEntry& r) {
         {"branch", r.branch},
         {"container_file", r.container_file},
         {"container_image", r.container_image},
+        {"base_image", r.base_image},
         {"build_script", r.build_script},
         {"custom_command", r.custom_command},
         {"last_built", r.last_built},
@@ -185,6 +186,7 @@ static RepoEntry repo_from_json(const json& j) {
     r.branch = j.value("branch", "main");
     r.container_file = j.value("container_file", "");
     r.container_image = j.value("container_image", "localhost/" + r.id + ":latest");
+    r.base_image = j.value("base_image", "");
     r.build_script = j.value("build_script", "");
     r.custom_command = j.value("custom_command", "");
     r.last_built = j.value("last_built", "Never");

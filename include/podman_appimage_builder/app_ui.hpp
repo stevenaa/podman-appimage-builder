@@ -84,6 +84,7 @@ private:
     char modal_branch_[128] = {};
     char modal_container_file_[512] = {};
     char modal_container_image_[256] = {};
+    char modal_base_image_[256] = {};
     char modal_build_script_[512] = {};
     char modal_custom_cmd_[1024] = {};
     bool modal_rebuild_image_ = false;

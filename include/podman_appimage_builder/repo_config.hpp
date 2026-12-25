@@ -25,6 +25,7 @@ struct RepoEntry {
     std::string branch = "main";
     std::string container_file;
     std::string container_image;
+    std::string base_image;      // Optional override passed to `podman build --from`
     std::string build_script;
     std::string custom_command;
     std::string last_built = "Never";

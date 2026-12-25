@@ -9,8 +9,8 @@ A C++20 / Dear ImGui desktop tool for managing Git repositories and building sta
 - **Repositories (N) tab** with live count, auto-adjusting column widths, expanding/wrapping **Actions** column (`Update`, `Rebuild Image`, `Build`, `Log`, `Edit`, and a trashcan icon button to remove the repository), live status, **last built**, and **last updated** timestamps
 - **Persistent Podman containers** (`<id>`) reused across builds with `ccache` and SELinux-safe `:Z` bind mounts; containers are stopped automatically when a build succeeds and on exit
 - **Running Containers (N) tab** with live running count, `Show stopped (-a)` enabled by default, and per-container `Logs`, `Start` / `Stop`, `Delete`, and `Terminal` actions
-- **Add / Edit / Remove repositories** with resizable modal, wrapped multiline inputs, custom Containerfile, image tag, build script, or inline custom command
-- **Resizable layout splitters** between the repository table, word-wrapped details pane, and build output window
+- **Add / Edit / Remove repositories** with resizable modal, wrapped multiline inputs, optional **Base Image** override (`--from`) with presets (`debian:trixie-slim`, `debian:bookworm-slim`, `ubuntu:24.04`, `ubuntu:22.04`, `fedora:41`), custom Containerfile, image tag, build script, or inline custom command
+- **Resizable layout splitters** between the repository table, word-wrapped details pane (showing the active `Base Image` from the Containerfile or override), and build output window
 - **Live Build Output window** with per-repo log switching, persistent log files (`Load Last Log`), filtering, auto-scroll, theme-aware color coding, optional selectable text mode, copy, and clear
 - **Live CPU & RAM usage** readouts in the toolbar (updated once per second)
 - **Themes & Settings**: `System` / `Dark` / `Light` theme selector and a **Settings** window to choose system font (`.ttf`/`.otf`) and font size
@@ -100,6 +100,12 @@ On Wayland, FreeCAD may log a harmless `Coin warning in glxglue_isdirect(): Coul
 The GIMP 3 recipe uses `assets/containers/gimp.Containerfile` (`debian:trixie-slim` with `apt-get build-dep gimp`, `libappstream-dev`, `meson`, `ninja-build`, `ccache`, `linuxdeploy`, and `appimagetool`) to build `localhost/gimp:latest`. `assets/containers/gimp-build.sh` initializes git submodules (including `gimp-data`), configures Meson with `-Dgi-docgen=disabled`, installs into `AppDir`, bundles runtime plugins and data (`babl-0.1`, `gegl-0.4`, `gdk-pixbuf-2.0`, `gio/modules`, merged `girepository-1.0` typelibs, and compiled `glib-2.0/schemas`), generates a custom `AppRun` (`PATH`, `LD_LIBRARY_PATH`, `XDG_DATA_DIRS`, `BABL_PATH`, `GEGL_PATH`, `GIMP3_*`, `GSETTINGS_SCHEMA_DIR`, `GI_TYPELIB_PATH`, `GIO_MODULE_DIR`, and runtime-relocated `GDK_PIXBUF_MODULE_FILE`), runs `linuxdeploy` with multiarch `LD_LIBRARY_PATH` and per-plugin `--deploy-deps-only`, and packages the `.AppImage` into `~/.local/share/podman-appimage-builder/appimages/`.
 
 *(On KDE Plasma, GTK may log harmless `Failed to load module "colorreload-gtk-module"` / `"window-decorations-gtk-module"` messages from host `GTK_MODULES`.)*
+
+## UltiMaker Cura Container Notes
+
+The UltiMaker Cura recipe uses `assets/containers/cura.Containerfile` (`debian:trixie-slim` with `python-is-python3`, `libnsl-dev`, `conan>=2.7.0,<3`, `gitpython`, `jinja2`, `pyinstaller`, `setuptools`, `sip`, `wheel`, and `appimagetool`) to build `localhost/cura:latest`. `assets/containers/cura-build.sh` installs UltiMaker's Conan config, builds and deploys `cura/<version>` with `-o "cura/*:skip_licenses_download=True"` (avoiding slow upstream license repo clones/downloads), sources `conanrun.sh` for Conan's runtime `LD_LIBRARY_PATH`, activates `cura_venv` (installing PyInstaller into the venv if missing), bundles `UltiMaker-Cura.spec` via `python3 -m PyInstaller`, stages metadata via `create_appimage.copy_metadata_files`, links `.DirIcon`, and packages the `.AppImage` with `appimagetool` (skipping GPG signing).
+
+*(On newer host distros, running the Cura AppImage may log harmless Fontconfig warnings from `/etc/fonts/conf.d/` and upstream Qt 6.10 `qt.qml.list.incompatible` messages.)*
 
 ## License
 

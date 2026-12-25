@@ -23,6 +23,7 @@ RUN apt-get update && \
         libgl1 \
         libglib2.0-0 \
         libglu1-mesa-dev \
+        libnsl-dev \
         libopengl0 \
         libpulse0 \
         libx11-dev \
@@ -39,6 +40,7 @@ RUN apt-get update && \
         ninja-build \
         patchelf \
         pkg-config \
+        python-is-python3 \
         python3 \
         python3-dev \
         python3-pip \
@@ -48,11 +50,15 @@ RUN apt-get update && \
         zstd && \
     rm -rf /var/lib/apt/lists/*
 
-# Install Conan 2 and Jinja2 (used by UltiMaker's packaging templates)
+# Install Conan 2, GitPython, Jinja2, and SIP build requirements (used by UltiMaker's conanfile & pyarcus)
 RUN pip3 install --no-cache-dir --break-system-packages \
         "conan>=2.7.0,<3" \
+        gitpython \
         jinja2 \
-        pyinstaller
+        pyinstaller \
+        "setuptools>=40.8.0" \
+        "sip>=6,<7" \
+        wheel
 
 # Install appimagetool for packaging the AppDir into a standalone AppImage
 RUN ARCH="$(uname -m)" && \

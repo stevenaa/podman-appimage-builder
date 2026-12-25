@@ -35,6 +35,7 @@ static void test_config_roundtrip() {
 
     RepoEntry extra = make_template_repo("DemoApp", "https://example.com/demo.git", "develop", "/tmp/assets");
     extra.last_built = "2026-12-24 19:00:00 UTC";
+    extra.base_image = "ubuntu:22.04";
     cfg.theme = ThemeMode::Light;
     cfg.font_path = "/usr/share/fonts/dejavu/DejaVuSans.ttf";
     cfg.font_size = 18.0f;
@@ -48,6 +49,7 @@ static void test_config_roundtrip() {
     assert(reloaded.repos.size() == 2);
     assert(reloaded.repos[1].id == "demoapp");
     assert(reloaded.repos[1].branch == "develop");
+    assert(reloaded.repos[1].base_image == "ubuntu:22.04");
     assert(reloaded.repos[1].last_built == "2026-12-24 19:00:00 UTC");
 
     fs::remove_all(tmp_dir);
@@ -99,6 +101,12 @@ static void test_podman_command_generation() {
     const auto& freecad = repos[0];
     auto img_cmd = mgr.build_podman_image_cmd(freecad);
     assert(img_cmd[0] == "podman" && img_cmd[1] == "build");
+    assert(format_command(img_cmd).find("--from") == std::string::npos);
+
+    RepoEntry custom_base = freecad;
+    custom_base.base_image = "debian:bookworm-slim";
+    auto img_override_cmd = mgr.build_podman_image_cmd(custom_base);
+    assert(format_command(img_override_cmd).find("--from debian:bookworm-slim") != std::string::npos);
 
     auto create_cmd = mgr.build_podman_create_cmd(freecad);
     assert(create_cmd[0] == "podman" && create_cmd[1] == "run");

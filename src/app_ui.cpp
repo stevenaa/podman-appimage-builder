@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
 
 namespace fs = std::filesystem;
 
@@ -27,6 +28,42 @@ bool contains_ci(const std::string& haystack, const std::string& needle) {
     std::transform(h.begin(), h.end(), h.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return h.find(n) != std::string::npos;
+}
+
+std::string read_base_image_from_containerfile(const std::string& path) {
+    if (path.empty()) return "(none)";
+    static std::unordered_map<std::string, std::pair<fs::file_time_type, std::string>> cache;
+    std::error_code ec;
+    auto mtime = fs::last_write_time(path, ec);
+    if (ec) return "(missing)";
+
+    auto it = cache.find(path);
+    if (it != cache.end() && it->second.first == mtime) {
+        return it->second.second;
+    }
+
+    std::string result = "(unknown)";
+    std::ifstream f(path);
+    std::string line;
+    while (std::getline(f, line)) {
+        std::istringstream iss(line);
+        std::string keyword;
+        if (!(iss >> keyword)) continue;
+        std::string kw_lower = keyword;
+        std::transform(kw_lower.begin(), kw_lower.end(), kw_lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (kw_lower == "from") {
+            std::string tok;
+            while (iss >> tok) {
+                if (tok.rfind("--", 0) == 0) continue; // skip flags like --platform=...
+                result = tok;
+                break;
+            }
+            break;
+        }
+    }
+    cache[path] = {mtime, result};
+    return result;
 }
 
 bool detect_system_dark_mode() {
@@ -661,7 +698,6 @@ void AppUI::render_toolbar() {
     }
     ImGui::EndDisabled();
 
-    std::string status_text = busy ? manager_.active_job_label() : "Ready";
     char cpu_buf[32];
     char mem_buf[48];
     std::snprintf(cpu_buf, sizeof(cpu_buf), "CPU %.0f%%", cpu_usage_pct_);
@@ -681,9 +717,8 @@ void AppUI::render_toolbar() {
     const float combo_w = 104.0f;
     const float settings_w = 78.0f;
     const float exit_w = 56.0f;
-    float stats_w = ImGui::CalcTextSize(cpu_buf).x + ImGui::CalcTextSize(mem_buf).x + 24.0f;
-    float text_w = ImGui::CalcTextSize(status_text.c_str()).x;
-    float right_x = ImGui::GetWindowWidth() - stats_w - text_w - combo_w - settings_w - exit_w - 86.0f;
+    float stats_w = ImGui::CalcTextSize(cpu_buf).x + ImGui::CalcTextSize(mem_buf).x + 10.0f;
+    float right_x = ImGui::GetWindowWidth() - stats_w - combo_w - settings_w - exit_w - 72.0f;
     if (right_x > ImGui::GetCursorPosX() + 10.0f) {
         ImGui::SameLine(right_x);
     } else {
@@ -692,11 +727,6 @@ void AppUI::render_toolbar() {
     ImGui::TextColored(usage_color(cpu_usage_pct_), "%s", cpu_buf);
     ImGui::SameLine(0.0f, 10.0f);
     ImGui::TextColored(usage_color(mem_usage_pct_), "%s", mem_buf);
-    ImGui::SameLine(0.0f, 14.0f);
-    ImVec4 sc = busy
-        ? (active_dark_ ? ImVec4(0.95f, 0.78f, 0.28f, 1.0f) : ImVec4(0.72f, 0.46f, 0.02f, 1.0f))
-        : (active_dark_ ? ImVec4(0.40f, 0.85f, 0.50f, 1.0f) : ImVec4(0.10f, 0.52f, 0.20f, 1.0f));
-    ImGui::TextColored(sc, "%s", status_text.c_str());
 
     ImGui::SameLine(0.0f, 12.0f);
     ImGui::SetNextItemWidth(combo_w);
@@ -869,6 +899,13 @@ void AppUI::render_repo_details() {
 
     ImGui::TextDisabled("Podman Image:");
     ImGui::TextWrapped("%s", r.container_image.c_str());
+
+    ImGui::TextDisabled("Base Image:");
+    if (!r.base_image.empty()) {
+        ImGui::TextWrapped("%s (override)", r.base_image.c_str());
+    } else {
+        ImGui::TextWrapped("%s", read_base_image_from_containerfile(r.container_file).c_str());
+    }
 
     ImGui::TextDisabled("Containerfile:");
     ImGui::TextWrapped("%s", r.container_file.empty() ? "(none)" : r.container_file.c_str());
@@ -1196,6 +1233,7 @@ void AppUI::open_add_modal() {
     copy_to_buf(modal_branch_, sizeof(modal_branch_), "main");
     copy_to_buf(modal_container_file_, sizeof(modal_container_file_), "assets/containers/generic.Containerfile");
     copy_to_buf(modal_container_image_, sizeof(modal_container_image_), "");
+    copy_to_buf(modal_base_image_, sizeof(modal_base_image_), "");
     copy_to_buf(modal_build_script_, sizeof(modal_build_script_), "");
     copy_to_buf(modal_custom_cmd_, sizeof(modal_custom_cmd_),
                 "cmake -S /src -B /build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr && "
@@ -1213,6 +1251,7 @@ void AppUI::open_edit_modal(const RepoEntry& repo) {
     copy_to_buf(modal_branch_, sizeof(modal_branch_), repo.branch);
     copy_to_buf(modal_container_file_, sizeof(modal_container_file_), repo.container_file);
     copy_to_buf(modal_container_image_, sizeof(modal_container_image_), repo.container_image);
+    copy_to_buf(modal_base_image_, sizeof(modal_base_image_), repo.base_image);
     copy_to_buf(modal_build_script_, sizeof(modal_build_script_), repo.build_script);
     copy_to_buf(modal_custom_cmd_, sizeof(modal_custom_cmd_), repo.custom_command);
     modal_rebuild_image_ = repo.rebuild_image;
@@ -1256,6 +1295,43 @@ void AppUI::render_repo_modal() {
         ImGui::TextUnformatted("Container Image");
         ImGui::InputTextWithHint("##ModalContainerImage", "auto (localhost/<id>:latest)",
                                  modal_container_image_, sizeof(modal_container_image_));
+
+        ImGui::TextUnformatted("Base Image (optional override via --from)");
+        {
+            const float preset_w = 190.0f;
+            const float spacing = ImGui::GetStyle().ItemSpacing.x;
+            const float input_w = std::max(120.0f, ImGui::GetContentRegionAvail().x - preset_w - spacing);
+            std::string default_hint = "default (" + read_base_image_from_containerfile(modal_container_file_) + ")";
+            ImGui::PushItemWidth(input_w);
+            ImGui::InputTextWithHint("##ModalBaseImage", default_hint.c_str(),
+                                     modal_base_image_, sizeof(modal_base_image_));
+            ImGui::PopItemWidth();
+            ImGui::SameLine();
+            ImGui::PushItemWidth(preset_w);
+            const char* preset_preview = "Presets...";
+            if (ImGui::BeginCombo("##ModalBaseImagePreset", preset_preview)) {
+                struct BasePreset { const char* label; const char* value; };
+                static constexpr BasePreset kPresets[] = {
+                    {"(Containerfile default)", ""},
+                    {"debian:trixie-slim",      "debian:trixie-slim"},
+                    {"debian:bookworm-slim",    "debian:bookworm-slim"},
+                    {"ubuntu:24.04",            "ubuntu:24.04"},
+                    {"ubuntu:22.04",            "ubuntu:22.04"},
+                    {"fedora:41",               "fedora:41"},
+                };
+                for (const auto& p : kPresets) {
+                    bool selected = (std::string(modal_base_image_) == p.value);
+                    if (ImGui::Selectable(p.label, selected)) {
+                        copy_to_buf(modal_base_image_, sizeof(modal_base_image_), p.value);
+                    }
+                    if (selected) {
+                        ImGui::SetItemDefaultFocus();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::PopItemWidth();
+        }
 
         ImGui::TextUnformatted("Build Script (optional path mounted at /build-appimage.sh)");
         ImGui::InputTextMultiline("##ModalBuildScript", modal_build_script_, sizeof(modal_build_script_),
@@ -1312,6 +1388,7 @@ void AppUI::render_repo_modal() {
             entry.branch = modal_branch_;
             entry.container_file = modal_container_file_;
             entry.container_image = modal_container_image_;
+            entry.base_image = modal_base_image_;
             entry.build_script = modal_build_script_;
             entry.custom_command = unwrap_command_text(modal_custom_cmd_);
             entry.rebuild_image = modal_rebuild_image_;
