@@ -44,7 +44,15 @@ CORE_OBJS_DBG := $(patsubst src/%.cpp,$(OBJ_DBG)/%.o,$(CORE_SRCS))
 GUI_OBJS_DBG := $(patsubst src/%.cpp,$(OBJ_DBG)/%.o,$(GUI_SRCS))
 IMGUI_OBJS_DBG := $(patsubst third_party/imgui/%.cpp,$(OBJ_DBG)/imgui/%.o,$(IMGUI_SRCS))
 
-.PHONY: all build debug test clean
+PREFIX ?= $(HOME)/.local
+DESTDIR ?=
+INSTALL_BIN := $(DESTDIR)$(PREFIX)/bin
+INSTALL_SHARE := $(DESTDIR)$(PREFIX)/share
+INSTALL_ASSETS := $(INSTALL_SHARE)/podman-appimage-builder/assets
+INSTALL_APPS := $(INSTALL_SHARE)/applications
+INSTALL_ICONS := $(INSTALL_SHARE)/icons/hicolor/512x512/apps
+
+.PHONY: all build debug test install uninstall clean
 
 all: build
 
@@ -85,6 +93,30 @@ test: $(TEST_BIN)
 $(TEST_BIN): tests/test_core.cpp $(CORE_OBJS_DBG)
 	@mkdir -p $(BIN_DIR)
 	$(CXX) $(STD) $(WARN) $(DEBUG_FLAGS) $(INCLUDES) $^ -o $@ -lpthread
+
+install: build
+	@mkdir -p "$(INSTALL_BIN)" "$(INSTALL_ASSETS)" "$(INSTALL_APPS)" "$(INSTALL_ICONS)"
+	install -m 755 $(APP_REL) "$(INSTALL_BIN)/podman-appimage-builder"
+	cp -a assets/. "$(INSTALL_ASSETS)/"
+	install -m 644 assets/icon.png "$(INSTALL_ICONS)/podman-appimage-builder.png"
+	sed -e 's|^Exec=.*|Exec=$(PREFIX)/bin/podman-appimage-builder|' \
+	    -e 's|^Icon=.*|Icon=podman-appimage-builder|' \
+	    assets/podman-appimage-builder.desktop > "$(INSTALL_APPS)/podman-appimage-builder.desktop"
+	chmod 644 "$(INSTALL_APPS)/podman-appimage-builder.desktop"
+	@if command -v update-desktop-database >/dev/null 2>&1; then \
+	    update-desktop-database "$(INSTALL_APPS)" 2>/dev/null || true; \
+	fi
+	@echo "Installed podman-appimage-builder to $(INSTALL_BIN)/podman-appimage-builder"
+
+uninstall:
+	rm -f "$(INSTALL_BIN)/podman-appimage-builder"
+	rm -f "$(INSTALL_APPS)/podman-appimage-builder.desktop"
+	rm -f "$(INSTALL_ICONS)/podman-appimage-builder.png"
+	rm -rf "$(INSTALL_SHARE)/podman-appimage-builder"
+	@if command -v update-desktop-database >/dev/null 2>&1; then \
+	    update-desktop-database "$(INSTALL_APPS)" 2>/dev/null || true; \
+	fi
+	@echo "Uninstalled podman-appimage-builder from $(PREFIX)"
 
 clean:
 	rm -rf build/

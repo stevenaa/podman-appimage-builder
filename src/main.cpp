@@ -70,6 +70,7 @@ static std::string find_assets_dir(const char* argv0) {
     if (argv0 && *argv0 != '\0') {
         fs::path exe_dir = fs::weakly_canonical(fs::path(argv0)).parent_path();
         candidates.push_back(exe_dir / ".." / ".." / "assets");
+        candidates.push_back(exe_dir / ".." / "share" / "podman-appimage-builder" / "assets");
         candidates.push_back(exe_dir / "assets");
     }
     for (const auto& c : candidates) {
@@ -98,10 +99,27 @@ int main(int argc, char** argv) {
     glfwWindowHintString(GLFW_X11_CLASS_NAME, "podman-appimage-builder");
 #endif
 
-    GLFWwindow* window = glfwCreateWindow(1280, 780, "Podman AppImage Builder", nullptr, nullptr);
+    std::string assets_dir = find_assets_dir(argv[0]);
+    podman_appimage_builder::BuildManager manager(assets_dir);
+    podman_appimage_builder::WindowState win_state = manager.window_state();
+
+    GLFWwindow* window = glfwCreateWindow(win_state.width, win_state.height,
+                                          "Podman AppImage Builder", nullptr, nullptr);
     if (!window) {
         glfwTerminate();
         return 1;
+    }
+
+#ifdef GLFW_PLATFORM_WAYLAND
+    const bool is_wayland = (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND);
+#else
+    const bool is_wayland = false;
+#endif
+    if (!is_wayland && win_state.has_position) {
+        glfwSetWindowPos(window, win_state.x, win_state.y);
+    }
+    if (win_state.maximized) {
+        glfwMaximizeWindow(window);
     }
 
     glfwMakeContextCurrent(window);
@@ -113,11 +131,7 @@ int main(int argc, char** argv) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = nullptr;
 
-    std::string assets_dir = find_assets_dir(argv[0]);
-#ifdef GLFW_PLATFORM_WAYLAND
-    if (glfwGetPlatform() != GLFW_PLATFORM_WAYLAND)
-#endif
-    {
+    if (!is_wayland) {
         int icon_w = 0, icon_h = 0;
         std::vector<unsigned char> icon_pixels;
         if (load_png_rgba(fs::path(assets_dir) / "icon.png", icon_w, icon_h, icon_pixels)) {
@@ -128,7 +142,6 @@ int main(int argc, char** argv) {
             glfwSetWindowIcon(window, 1, &icon);
         }
     }
-    podman_appimage_builder::BuildManager manager(assets_dir);
     podman_appimage_builder::AppUI ui(manager);
     ui.apply_theme();
 
@@ -139,6 +152,25 @@ int main(int argc, char** argv) {
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+
+        const bool iconified = (glfwGetWindowAttrib(window, GLFW_ICONIFIED) == GLFW_TRUE);
+        const bool maximized = (glfwGetWindowAttrib(window, GLFW_MAXIMIZED) == GLFW_TRUE);
+        win_state.maximized = maximized;
+        if (!iconified && !maximized) {
+            int cur_w = 0, cur_h = 0;
+            glfwGetWindowSize(window, &cur_w, &cur_h);
+            if (cur_w >= 400 && cur_h >= 300) {
+                win_state.width = cur_w;
+                win_state.height = cur_h;
+            }
+            if (!is_wayland) {
+                int cur_x = 0, cur_y = 0;
+                glfwGetWindowPos(window, &cur_x, &cur_y);
+                win_state.x = cur_x;
+                win_state.y = cur_y;
+                win_state.has_position = true;
+            }
+        }
 
         if (ui.consume_font_reload_request()) {
             reload_imgui_font(io, ui.active_font_path(), ui.active_font_size(), true);
@@ -168,6 +200,7 @@ int main(int argc, char** argv) {
         glfwSwapBuffers(window);
     }
 
+    manager.set_window_state(win_state);
     manager.stop_all_running_containers();
 
     ImGui_ImplOpenGL3_Shutdown();

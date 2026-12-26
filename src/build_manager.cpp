@@ -19,11 +19,44 @@ using json = nlohmann::json;
 namespace podman_appimage_builder {
 
 BuildManager::BuildManager(const std::string& asset_base_dir,
-                           const std::string& workspace_dir_override)
-    : asset_base_dir_(asset_base_dir) {
+                           const std::string& workspace_dir_override) {
     std::string ws = workspace_dir_override.empty() ? default_workspace_dir() : workspace_dir_override;
+    fs::path ws_assets = fs::path(ws) / "assets";
+    std::error_code ec;
+    fs::create_directories(ws_assets, ec);
+    if (!asset_base_dir.empty() && fs::exists(asset_base_dir, ec)) {
+        fs::path src_assets = fs::weakly_canonical(asset_base_dir, ec);
+        fs::path dst_assets = fs::weakly_canonical(ws_assets, ec);
+        if (src_assets != dst_assets) {
+            fs::copy(src_assets, dst_assets,
+                     fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
+        }
+    }
+    asset_base_dir_ = ws_assets.string();
+
     std::string cfg = default_config_path(ws);
     config_ = load_config(cfg, asset_base_dir_);
+
+    // Migrate any relative "assets/..." paths to the workspace assets directory.
+    auto migrate_asset_path = [&](std::string& p) -> bool {
+        if (p.rfind("assets/", 0) == 0) {
+            std::string rel = p.substr(7);
+            fs::path candidate = ws_assets / rel;
+            if (fs::exists(candidate, ec)) {
+                p = candidate.string();
+                return true;
+            }
+        }
+        return false;
+    };
+    bool migrated = false;
+    for (auto& r : config_.repos) {
+        if (migrate_asset_path(r.container_file)) migrated = true;
+        if (migrate_asset_path(r.build_script)) migrated = true;
+    }
+    if (migrated) {
+        save_config(config_);
+    }
 
     fs::create_directories(fs::path(config_.workspace_dir) / "repos");
     fs::create_directories(fs::path(config_.workspace_dir) / "builds");
@@ -32,6 +65,7 @@ BuildManager::BuildManager(const std::string& asset_base_dir,
 
     logs_.append(LogLevel::Info, "Podman AppImage Builder initialized.");
     logs_.append(LogLevel::Info, "Workspace: " + config_.workspace_dir);
+    logs_.append(LogLevel::Info, "Assets: " + asset_base_dir_);
     logs_.append(LogLevel::Info, "Config: " + config_.config_path);
 }
 
@@ -77,6 +111,17 @@ void BuildManager::set_font(const std::string& path, float size) {
     std::lock_guard<std::mutex> lock(mutex_);
     config_.font_path = path;
     config_.font_size = size;
+    persist_locked();
+}
+
+WindowState BuildManager::window_state() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return config_.window;
+}
+
+void BuildManager::set_window_state(const WindowState& state) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    config_.window = state;
     persist_locked();
 }
 
@@ -1254,6 +1299,36 @@ bool BuildManager::open_terminal_for_container(const std::string& container_id, 
         _exit(127);
     }
     return pid > 0;
+}
+
+bool BuildManager::open_appimages_dir() {
+    std::string dir;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        dir = (fs::path(config_.workspace_dir) / "appimages").string();
+    }
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+
+    std::vector<std::string> cmd = {"xdg-open", dir};
+    logs_.append(LogLevel::Command, "$ " + format_command(cmd));
+
+    pid_t pid = fork();
+    if (pid == 0) {
+        setsid();
+        char* argv[] = {
+            const_cast<char*>("xdg-open"),
+            const_cast<char*>(dir.c_str()),
+            nullptr
+        };
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    if (pid < 0) {
+        logs_.append(LogLevel::Error, "Failed to launch xdg-open for " + dir);
+        return false;
+    }
+    return true;
 }
 
 void BuildManager::stop_all_running_containers() {

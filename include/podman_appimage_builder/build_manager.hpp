@@ -42,7 +42,10 @@ public:
     std::string font_path() const;
     float font_size() const;
     void set_font(const std::string& path, float size);
+    WindowState window_state() const;
+    void set_window_state(const WindowState& state);
     std::string workspace_dir() const;
+    const std::string& asset_base_dir() const { return asset_base_dir_; }
     std::string appimages_dir() const;
     std::string logs_dir() const;
     std::string repo_logs_dir(const std::string& repo_id) const;
@@ -75,6 +78,7 @@ public:
     bool start_delete_container(const std::string& container_id, const std::string& name);
     bool start_container_logs(const std::string& container_id, const std::string& name);
     bool open_terminal_for_container(const std::string& container_id, const std::string& name);
+    bool open_appimages_dir();
     void stop_all_running_containers();
 
     // Persistent container helpers

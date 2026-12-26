@@ -229,6 +229,20 @@ AppConfig load_config(const std::string& config_path, const std::string& asset_b
                     config.font_size = sz;
                 }
             }
+            if (doc.contains("window") && doc["window"].is_object()) {
+                const auto& w = doc["window"];
+                int ww = w.value("width", config.window.width);
+                int wh = w.value("height", config.window.height);
+                if (ww >= 400 && ww <= 16384) config.window.width = ww;
+                if (wh >= 300 && wh <= 16384) config.window.height = wh;
+                if (w.contains("x") && w["x"].is_number_integer() &&
+                    w.contains("y") && w["y"].is_number_integer()) {
+                    config.window.x = w["x"].get<int>();
+                    config.window.y = w["y"].get<int>();
+                    config.window.has_position = w.value("has_position", true);
+                }
+                config.window.maximized = w.value("maximized", false);
+            }
             if (doc.contains("repos") && doc["repos"].is_array()) {
                 for (const auto& item : doc["repos"]) {
                     RepoEntry r = repo_from_json(item);
@@ -261,6 +275,14 @@ bool save_config(const AppConfig& config) {
         doc["theme"] = to_string(config.theme);
         doc["font_path"] = config.font_path;
         doc["font_size"] = config.font_size;
+        doc["window"] = {
+            {"width", config.window.width},
+            {"height", config.window.height},
+            {"x", config.window.x},
+            {"y", config.window.y},
+            {"has_position", config.window.has_position},
+            {"maximized", config.window.maximized},
+        };
         doc["repos"] = json::array();
         for (const auto& repo : config.repos) {
             doc["repos"].push_back(repo_to_json(repo));

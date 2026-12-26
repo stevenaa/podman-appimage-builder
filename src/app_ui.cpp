@@ -687,6 +687,8 @@ void AppUI::render_toolbar() {
 
     ImGui::BeginDisabled(busy);
     if (ImGui::Button("Update All Repos")) {
+        active_log_repo_id_.clear();
+        log_load_notice_.clear();
         manager_.start_update_all();
     }
     ImGui::EndDisabled();
@@ -697,6 +699,11 @@ void AppUI::render_toolbar() {
         manager_.cancel_active_job();
     }
     ImGui::EndDisabled();
+
+    ImGui::SameLine();
+    if (ImGui::Button("Open AppImages")) {
+        manager_.open_appimages_dir();
+    }
 
     char cpu_buf[32];
     char mem_buf[48];
@@ -1231,7 +1238,8 @@ void AppUI::open_add_modal() {
     copy_to_buf(modal_name_, sizeof(modal_name_), "");
     copy_to_buf(modal_url_, sizeof(modal_url_), "");
     copy_to_buf(modal_branch_, sizeof(modal_branch_), "main");
-    copy_to_buf(modal_container_file_, sizeof(modal_container_file_), "assets/containers/generic.Containerfile");
+    copy_to_buf(modal_container_file_, sizeof(modal_container_file_),
+                (fs::path(manager_.asset_base_dir()) / "containers" / "generic.Containerfile").string());
     copy_to_buf(modal_container_image_, sizeof(modal_container_image_), "");
     copy_to_buf(modal_base_image_, sizeof(modal_base_image_), "");
     copy_to_buf(modal_build_script_, sizeof(modal_build_script_), "");

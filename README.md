@@ -1,6 +1,6 @@
 # Podman AppImage Builder
 
-A C++20 / Dear ImGui desktop tool for managing Git repositories and building standalone **AppImages** inside persistent **Podman** containers. Pre-configured with **FreeCAD**, and includes container recipes for **GIMP**, **Inkscape**, **Rayforge**, **UltiMaker Cura**, and a generic template.
+A C++20 / Dear ImGui desktop tool for managing Git repositories and building standalone **AppImages** inside persistent **Podman** containers. Pre-configured with **FreeCAD**, and includes container recipes for **GIMP**, **Inkscape**, **Rayforge**, **UltiMaker Cura**, **LibreCAD**, **CADCraft**, and a generic template.
 
 ![Podman AppImage Builder](main.png)
 
@@ -11,9 +11,9 @@ A C++20 / Dear ImGui desktop tool for managing Git repositories and building sta
 - **Running Containers (N) tab** with live running count, `Show stopped (-a)` enabled by default, and per-container `Logs`, `Start` / `Stop`, `Delete`, and `Terminal` actions
 - **Add / Edit / Remove repositories** with resizable modal, wrapped multiline inputs, optional **Base Image** override (`--from`) with presets (`debian:trixie-slim`, `debian:bookworm-slim`, `ubuntu:24.04`, `ubuntu:22.04`, `fedora:41`), custom Containerfile, image tag, build script, or inline custom command
 - **Resizable layout splitters** between the repository table, word-wrapped details pane (showing the active `Base Image` from the Containerfile or override), and build output window
-- **Live Build Output window** with per-repo log switching, persistent log files (`Load Last Log`), filtering, auto-scroll, theme-aware color coding, optional selectable text mode, copy, and clear
-- **Live CPU & RAM usage** readouts in the toolbar (updated once per second)
-- **Themes & Settings**: `System` / `Dark` / `Light` theme selector and a **Settings** window to choose system font (`.ttf`/`.otf`) and font size
+- **Live Build Output window** with per-repo log switching (auto-switches to **All Output** on **Update All Repos**), persistent log files (`Load Last Log`), filtering, auto-scroll, theme-aware color coding, optional selectable text mode, copy, and clear
+- **Toolbar shortcuts**: `+ Add Repo`, `Update All Repos`, `Cancel`, `Open AppImages` (opens `<workspace>/appimages` via `xdg-open`), and live **CPU & RAM usage** readouts (updated once per second)
+- **Themes, Settings & Window State**: `System` / `Dark` / `Light` theme selector, a **Settings** window for system font (`.ttf`/`.otf`) and font size, and saved window size/position/maximized state restored on startup
 
 ## Container Recipes
 
@@ -24,6 +24,8 @@ A C++20 / Dear ImGui desktop tool for managing Git repositories and building sta
 | Inkscape (`1.4.x`) | `assets/containers/inkscape.Containerfile` | `assets/containers/inkscape-build.sh` |
 | Rayforge (`main`, GTK4/Pixi) | `assets/containers/rayforge.Containerfile` | `assets/containers/rayforge-build.sh` |
 | UltiMaker Cura (`main`, Conan 2) | `assets/containers/cura.Containerfile` | `assets/containers/cura-build.sh` |
+| LibreCAD (`master`, Qt6) | `assets/containers/librecad.Containerfile` | `assets/containers/librecad-build.sh` |
+| CADCraft (`main`, Rust) | `assets/containers/cadcraft.Containerfile` | `assets/containers/cadcraft-build.sh` |
 | Generic template | `assets/containers/generic.Containerfile` | *(custom command)* |
 
 ## Dependencies
@@ -50,21 +52,18 @@ cd podman-appimage-builder
 make          # Build release binary -> build/bin/podman-appimage-builder
 make debug    # Build debug binary   -> build/bin/podman-appimage-builder-debug
 make test     # Build & run unit tests -> build/bin/test_core
+make install  # Install binary, assets, icon & desktop file (default PREFIX=~/.local)
+make uninstall # Remove installed files from PREFIX
 make clean    # Remove build/
 ```
 
 Launch the GUI:
 
 ```bash
-./build/bin/podman-appimage-builder
+./build/bin/podman-appimage-builder   # or: podman-appimage-builder (if ~/.local/bin is on PATH)
 ```
 
-On **X11 / XWayland**, the window icon is loaded directly from `assets/icon.png`. On **Wayland**, install the desktop entry so the compositor picks up the icon via `app_id` (`podman-appimage-builder`):
-
-```bash
-cp assets/podman-appimage-builder.desktop ~/.local/share/applications/
-update-desktop-database ~/.local/share/applications
-```
+`make install` installs the binary, bundled `assets/`, 512×512 icon, and portable `podman-appimage-builder.desktop` entry so both **X11 / XWayland** and **Wayland** pick up the app icon automatically. Override `PREFIX` (e.g. `make install PREFIX=/usr/local`) for a system-wide install.
 
 ## Project Layout
 
@@ -83,7 +82,8 @@ build/                            # Generated objects and binaries (gitignored)
 
 By default, state is stored under `$XDG_DATA_HOME/podman-appimage-builder` (or `~/.local/share/podman-appimage-builder`):
 
-- `repos.json` — Configured repositories, timestamps, theme/font settings, and last build artifacts
+- `repos.json` — Configured repositories, timestamps, theme/font/window settings, and last build artifacts
+- `assets/` — Local copy of container recipes and build scripts (seeded automatically from bundled `assets/` on startup without overwriting existing edits)
 - `repos/<id>/` — Cloned git repositories
 - `builds/<id>/` — Persistent container build caches & `ccache`
 - `logs/<id>/` — Timestamped build, update, and container logs

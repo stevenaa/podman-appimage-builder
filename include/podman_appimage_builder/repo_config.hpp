@@ -47,12 +47,22 @@ enum class ThemeMode {
 const char* to_string(ThemeMode mode);
 ThemeMode parse_theme_mode(const std::string& s);
 
+struct WindowState {
+    int width = 1280;
+    int height = 780;
+    int x = 0;
+    int y = 0;
+    bool has_position = false;
+    bool maximized = false;
+};
+
 struct AppConfig {
     std::string workspace_dir;   // Root dir holding repos/, builds/, appimages/
     std::string config_path;     // JSON file storing repos & settings
     ThemeMode theme = ThemeMode::System;
     std::string font_path;       // Empty = ImGui built-in default font
     float font_size = 15.0f;
+    WindowState window;
     std::vector<RepoEntry> repos;
 };
 
